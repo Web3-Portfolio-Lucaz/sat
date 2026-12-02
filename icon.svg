@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#1a3b7c"/>
+  <rect x="20" y="24" width="88" height="80" rx="12" fill="#ffffff"/>
+  <rect x="20" y="24" width="88" height="22" rx="12" fill="#2c5cc5"/>
+  <rect x="20" y="36" width="88" height="10" fill="#2c5cc5"/>
+  <text x="64" y="84" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800" fill="#1a3b7c" text-anchor="middle">SAT</text>
+</svg>

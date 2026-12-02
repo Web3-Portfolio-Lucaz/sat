@@ -1,0 +1,355 @@
+// PDF rendering (pdf.js) + 2-step Gemini Vision extraction, classification & self-review pipeline
+
+import { extractJsonFromText, normalizeQuestion, SAT_TAXONOMY } from './core.js';
+
+const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs';
+const PDFJS_WORKER_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs';
+
+let pdfjsLibPromise = null;
+
+async function getPdfJs() {
+  if (!pdfjsLibPromise) {
+    pdfjsLibPromise = import(PDFJS_CDN).then((lib) => {
+      lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
+      return lib;
+    });
+  }
+  return pdfjsLibPromise;
+}
+
+export async function loadPdfDocument(file) {
+  const pdfjs = await getPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  return pdfjs.getDocument({ data }).promise;
+}
+
+export async function renderPdfPage(pdf, pageNum, scale = 1.6) {
+  const page = await pdf.getPage(pageNum);
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  return {
+    pageNum,
+    canvas,
+    dataUrl,
+    base64: dataUrl.split(',')[1]
+  };
+}
+
+export function cropFigureFromCanvas(canvas, box) {
+  if (!canvas || !Array.isArray(box) || box.length !== 4) return null;
+  let [ymin, xmin, ymax, xmax] = box.map(Number);
+  if ([ymin, xmin, ymax, xmax].some((v) => !Number.isFinite(v))) return null;
+  // Clamp to 0..1000 and add small 1% margin
+  ymin = Math.max(0, ymin - 10);
+  xmin = Math.max(0, xmin - 10);
+  ymax = Math.min(1000, ymax + 10);
+  xmax = Math.min(1000, xmax + 10);
+  if (ymax - ymin < 25 || xmax - xmin < 25) return null;
+
+  const sx = Math.round((xmin / 1000) * canvas.width);
+  const sy = Math.round((ymin / 1000) * canvas.height);
+  const sw = Math.round(((xmax - xmin) / 1000) * canvas.width);
+  const sh = Math.round(((ymax - ymin) / 1000) * canvas.height);
+  if (sw < 20 || sh < 20) return null;
+
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh;
+  out.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  return out.toDataURL('image/jpeg', 0.88);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
+
+export async function listAvailableModels(apiKey) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Không lấy được danh sách model (${res.status}): ${errText.slice(0, 140)}`);
+  }
+  const data = await res.json();
+  const skipPattern = /(tts|image|nano-banana|lyria|robotics|transcribe|computer-use|deep-research|antigravity|embedding|aqa|imagen|veo)/i;
+  return (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => ({
+      id: String(m.name || '').replace(/^models\//, ''),
+      label: m.displayName || String(m.name || '').replace(/^models\//, '')
+    }))
+    .filter((m) => m.id.startsWith('gemini-') && !skipPattern.test(m.id));
+}
+
+export async function testGeminiConnection({ apiKey, model }) {
+  const res = await callGemini({
+    apiKey,
+    model,
+    parts: [{ text: 'Reply with JSON: {"ok": true}' }],
+    maxRetries: 1,
+    allowFallback: false
+  });
+  return Boolean(res && (res.ok === true || typeof res === 'object'));
+}
+
+async function callGemini({ apiKey, model, parts, maxRetries = 2, allowFallback = true, signal = null, timeoutMs = 45000 }) {
+  const modelsToTry = [model];
+  if (allowFallback) {
+    for (const fb of FALLBACK_MODELS) {
+      if (!modelsToTry.includes(fb)) modelsToTry.push(fb);
+    }
+  }
+
+  let lastError = null;
+  for (const activeModel of modelsToTry) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const body = {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json'
+      }
+    };
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (signal?.aborted) throw new Error('Người dùng đã hủy.');
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const onExternalAbort = () => controller.abort();
+      signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+      } catch (err) {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onExternalAbort);
+        if (signal?.aborted) throw new Error('Người dùng đã hủy.');
+        lastError = new Error(`[${activeModel}] Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s) hoặc lỗi mạng.`);
+        break; // Move to fallback model on timeout
+      }
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
+
+      if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
+        await sleep(3000 * (attempt + 1));
+        continue;
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        let msg = `Gemini API lỗi (${res.status}) với model ${activeModel}`;
+        try {
+          const parsed = JSON.parse(errText);
+          if (parsed.error?.message) msg = `[${activeModel}] ${parsed.error.message}`;
+        } catch {
+          if (errText) msg += `: ${errText.slice(0, 180)}`;
+        }
+        lastError = new Error(msg);
+        // Try fallback model on 404 (deprecated), 429 (quota), or 503 (overloaded)
+        if (res.status === 404 || res.status === 429 || res.status === 503) {
+          break;
+        }
+        throw lastError;
+      }
+
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      if (!text) {
+        lastError = new Error(`[${activeModel}] Gemini không trả về nội dung.`);
+        break;
+      }
+      return extractJsonFromText(text);
+    }
+  }
+  throw lastError || new Error('Không gọi được Gemini API.');
+}
+
+export async function extractAnswerKeyFromPages({ apiKey, model, renderedPages, signal = null }) {
+  if (!renderedPages.length) return {};
+  const prompt = `You are reading SAT Answer Key page(s).
+Extract ALL question numbers and their official correct answers into a JSON object.
+If the answer key separates sections (e.g., Reading & Writing / Verbal vs Math, or Module 1 / Module 2), keep them clear.
+Return ONLY valid JSON in this exact format:
+{
+  "entries": [
+    { "section": "verbal" | "math" | "unknown", "module": "", "number": "1", "answer": "A" }
+  ]
+}
+For Student-Produced Response (grid-in / fill-in) math answers, keep all accepted forms separated by " or " (e.g. "1/2 or 0.5").`;
+
+  const parts = [{ text: prompt }];
+  for (const p of renderedPages) {
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.base64 } });
+  }
+  const result = await callGemini({ apiKey, model, parts, signal });
+  return result?.entries ? result : { entries: [] };
+}
+
+const DOMAIN_GUIDE = [
+  'Verbal domains (section = "verbal"):',
+  ...SAT_TAXONOMY.verbal.map((d) => `- "${d.id}"`),
+  'Math domains (section = "math"):',
+  ...SAT_TAXONOMY.math.map((d) => `- "${d.id}"`)
+].join('\n');
+
+export async function extractQuestionsBatch({
+  apiKey,
+  model,
+  renderedPages,
+  answerKey,
+  deckId,
+  deckName,
+  signal = null
+}) {
+  const keyContext = answerKey?.entries?.length
+    ? `\nOfficial Answer Key extracted from the PDF:\n${JSON.stringify(answerKey.entries)}\nMatch each question's number and section to this Answer Key whenever possible.`
+    : '\nNo separate Answer Key was provided; solve each question carefully to determine correctAnswer.';
+
+  const prompt = `You are an expert Digital SAT test digitizer.
+Extract EVERY SAT question shown in the attached PDF page image(s) (indexed 0 to ${renderedPages.length - 1}).
+
+Classification rules:
+${DOMAIN_GUIDE}
+${keyContext}
+
+Formatting rules:
+- Separate Reading & Writing passages/texts/notes into "passage", and put the actual question prompt in "stem". For Math, put any shared setup or data table in "passage" (or leave empty) and the question in "stem".
+- Format ALL math expressions, fractions, exponents, roots, equations using KaTeX-compatible LaTeX wrapped in single $...$ (inline) or $$...$$ (display). Escape literal dollar currency signs as \\$ or write "dollars".
+- Set "type" to "mcq" if the question has choices A, B, C, D; set "type" to "spr" if it is a Math Student-Produced Response (fill-in-the-blank / grid-in).
+- If a question includes a diagram, graph, geometric figure, or complex visual chart on the page, include "figureBox": [ymin, xmin, ymax, xmax] with integers 0..1000 relative to that page image, and "pageIndex" (0-based index in this batch). Otherwise set "figureBox": null.
+- Return ONLY valid JSON matching this schema:
+{
+  "questions": [
+    {
+      "number": "1",
+      "pageIndex": 0,
+      "section": "verbal" | "math",
+      "domain": "exact domain name from list above",
+      "subskill": "short specific skill e.g. Words in Context, Linear Equations",
+      "type": "mcq" | "spr",
+      "passage": "",
+      "stem": "question text",
+      "choices": { "A": "...", "B": "...", "C": "...", "D": "..." },
+      "correctAnswer": "A" (or numeric/fraction string for spr),
+      "figureBox": [ymin, xmin, ymax, xmax] | null
+    }
+  ]
+}
+If a page has no questions (e.g. cover page or directions only), return {"questions": []}.`;
+
+  const parts = [{ text: prompt }];
+  for (const p of renderedPages) {
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.base64 } });
+  }
+
+  const res = await callGemini({ apiKey, model, parts, signal });
+  const rawList = Array.isArray(res) ? res : res?.questions || [];
+
+  return rawList.map((raw) => {
+    const idx = Math.min(renderedPages.length - 1, Math.max(0, Number(raw.pageIndex) || 0));
+    const pageObj = renderedPages[idx];
+    const figureDataUrl = raw.figureBox ? cropFigureFromCanvas(pageObj.canvas, raw.figureBox) : null;
+    return normalizeQuestion(
+      { ...raw, figureDataUrl },
+      { deckId, deckName, page: pageObj.pageNum }
+    );
+  });
+}
+
+export async function aiSelfReviewQuestions({ apiKey, model, questions, onProgress, signal = null }) {
+  const BATCH_SIZE = 8;
+  const reviewed = [...questions];
+
+  for (let i = 0; i < reviewed.length; i += BATCH_SIZE) {
+    if (signal?.aborted) break;
+    const slice = reviewed.slice(i, i + BATCH_SIZE);
+    onProgress?.(`AI đang tự kiểm duyệt câu ${i + 1}–${Math.min(i + BATCH_SIZE, reviewed.length)}/${reviewed.length}...`);
+
+    const compact = slice.map((q) => ({
+      id: q.id,
+      number: q.number,
+      section: q.section,
+      domain: q.domain,
+      type: q.type,
+      passage: q.passage,
+      stem: q.stem,
+      choices: q.choices,
+      correctAnswer: q.correctAnswer,
+      hasFigure: Boolean(q.figureDataUrl)
+    }));
+
+    const prompt = `You are a strict SAT QA reviewer checking OCR-extracted Digital SAT questions.
+For EACH question below:
+1. Check if the text/math has OCR typos, missing words, broken LaTeX, or missing choices.
+2. Independently solve/verify whether "correctAnswer" is mathematically/logically correct (note: if hasFigure is true and the question relies on the image you cannot see here, do NOT flag the answer wrong just because the figure is hidden—only check text/format/choices).
+3. Verify "section" ("verbal" or "math") and "domain" fit the official Digital SAT taxonomy.
+4. Provide a concise Vietnamese "explanation" (1–3 sentences) explaining why the correct answer is right.
+5. Set "status" to "verified" if clean, or "needs_review" if anything looks suspicious or broken, with short Vietnamese "issues".
+
+Return ONLY valid JSON:
+{
+  "reviews": [
+    {
+      "id": "q_...",
+      "status": "verified" | "needs_review",
+      "issues": ["..."],
+      "explanation": "Giải thích ngắn gọn bằng tiếng Việt...",
+      "suggestedSection": "verbal" | "math",
+      "suggestedDomain": "exact domain name",
+      "fixedStem": null,
+      "fixedCorrectAnswer": null
+    }
+  ]
+}
+Questions to review:
+${JSON.stringify(compact)}`;
+
+    try {
+      const res = await callGemini({ apiKey, model, parts: [{ text: prompt }], signal });
+      const reviewMap = new Map((res?.reviews || []).map((r) => [r.id, r]));
+
+      for (let j = i; j < Math.min(i + BATCH_SIZE, reviewed.length); j++) {
+        const q = reviewed[j];
+        const r = reviewMap.get(q.id);
+        if (!r) continue;
+
+        const aiIssues = Array.isArray(r.issues) ? r.issues.filter(Boolean) : [];
+        const updated = {
+          ...q,
+          section: r.suggestedSection || q.section,
+          domain: r.suggestedDomain || q.domain,
+          stem: r.fixedStem ? String(r.fixedStem) : q.stem,
+          correctAnswer: r.fixedCorrectAnswer ? String(r.fixedCorrectAnswer) : q.correctAnswer,
+          explanation: r.explanation ? String(r.explanation) : q.explanation,
+          // Reset stale pre-fix notes; normalizeQuestion will re-run localValidateQuestion on the updated fields
+          reviewNotes: aiIssues,
+          reviewStatus: r.status === 'needs_review' || aiIssues.length > 0 ? 'needs_review' : 'verified'
+        };
+        reviewed[j] = normalizeQuestion(updated, { deckId: q.deckId, deckName: q.deckName, page: q.page });
+      }
+    } catch (err) {
+      if (signal?.aborted) break;
+      // Non-fatal: keep extracted questions and mark note that self-review skipped this batch
+      for (let j = i; j < Math.min(i + BATCH_SIZE, reviewed.length); j++) {
+        reviewed[j].reviewStatus = 'needs_review';
+        reviewed[j].reviewNotes.push(`Chưa chạy xong bước AI tự kiểm duyệt: ${err.message}`);
+      }
+    }
+  }
+
+  return reviewed;
+}

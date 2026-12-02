@@ -1,0 +1,17 @@
+{
+  "name": "SAT Bluebook Self-Study",
+  "short_name": "SAT Prep",
+  "description": "Tách câu hỏi SAT từ PDF ảnh bằng Gemini AI, phân loại Verbal/Math, tự kiểm duyệt và luyện đề chuẩn Bluebook.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#1a3b7c",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a3b7c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>SAT Bluebook Self-Study</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <!-- KaTeX for SAT Math formulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar" id="main-topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="SAT" class="brand-icon" />
+      <span>SAT Bluebook Prep</span>
+      <button class="sync-pill hidden" id="sync-pill" title="Bấm để đồng bộ Cloud ngay">☁ Đã đồng bộ</button>
+    </div>
+    <nav class="nav-tabs" aria-label="Điều hướng chính">
+      <button class="nav-btn active" data-view="bank">Ngân hàng</button>
+      <button class="nav-btn" data-view="import">Nhập PDF</button>
+      <button class="nav-btn" data-view="practice">Làm bài</button>
+      <button class="nav-btn" data-view="settings">Cài đặt</button>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <!-- VIEW 1: QUESTION BANK & FILTERS -->
+    <section id="view-bank" class="view active">
+      <div class="stats-row" id="bank-stats"></div>
+
+      <div class="card filter-card">
+        <div class="section-pills" id="section-pills">
+          <button class="pill active" data-section="all">Tất cả</button>
+          <button class="pill" data-section="verbal">Verbal (Reading &amp; Writing)</button>
+          <button class="pill" data-section="math">Math</button>
+        </div>
+
+        <div class="filter-grid">
+          <label class="field">
+            <span>Dạng câu hỏi (Chuyên mục)</span>
+            <select id="filter-domain"><option value="all">Tất cả chuyên mục</option></select>
+          </label>
+          <label class="field">
+            <span>Loại câu</span>
+            <select id="filter-type">
+              <option value="all">Tất cả (MCQ + SPR)</option>
+              <option value="mcq">Trắc nghiệm (A/B/C/D)</option>
+              <option value="spr">Tự luận điền ô (SPR)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Trạng thái</span>
+            <select id="filter-status">
+              <option value="all">Tất cả</option>
+              <option value="verified">Đã duyệt (AI OK)</option>
+              <option value="needs_review">Cần kiểm tra</option>
+              <option value="wrong">Đã làm sai</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Bộ đề (PDF)</span>
+            <select id="filter-deck"><option value="all">Tất cả bộ đề</option></select>
+          </label>
+          <label class="field field-search">
+            <span>Tìm kiếm</span>
+            <input type="search" id="filter-search" placeholder="Từ khóa, số câu, kỹ năng..." />
+          </label>
+        </div>
+
+        <div class="mode-bar">
+          <span class="mode-label">Chế độ làm bài:</span>
+          <div class="mode-pills" id="mode-pills">
+            <button class="mode-pill active" data-mode="instant" title="Chọn đáp án là hiện đúng/sai + giải thích ngay lập tức">⚡ Luyện nhanh (ấn biết ngay)</button>
+            <button class="mode-pill" data-mode="study" title="Chọn đáp án rồi bấm Kiểm tra từng câu">📖 Tự học</button>
+            <button class="mode-pill" data-mode="exam" title="Làm hết như thi thật Bluebook rồi mới chấm">⏱ Thi thử Bluebook</button>
+          </div>
+          <label class="shuffle-toggle">
+            <input type="checkbox" id="opt-shuffle" />
+            <span>Trộn câu</span>
+          </label>
+        </div>
+
+        <div class="bank-actions">
+          <button class="btn btn-primary" id="btn-start-practice">Bắt đầu làm bài (0 câu)</button>
+          <button class="btn btn-outline" id="btn-practice-wrong">Ôn câu làm sai</button>
+          <button class="btn btn-ghost" id="btn-load-math-m1">+ Nạp đề Math Module 1 (12 câu PDF)</button>
+          <button class="btn btn-ghost" id="btn-load-demo">+ Nạp 4 câu mẫu</button>
+        </div>
+      </div>
+
+      <div id="bank-list" class="question-list"></div>
+    </section>
+
+    <!-- VIEW 2: IMPORT PDF -->
+    <section id="view-import" class="view">
+      <div class="card import-card">
+        <h2>Tách câu hỏi SAT từ PDF ảnh</h2>
+        <p class="muted">
+          Quy trình tự động: <strong>Render trang PDF → Gemini Vision tách &amp; phân loại Verbal/Math → Cắt hình vẽ → AI tự kiểm duyệt sai sót</strong>.
+        </p>
+
+        <div id="import-key-warning" class="alert alert-warn hidden">
+          Bạn chưa nhập <strong>Gemini API Key</strong>. Vào tab <button class="link-btn" data-goto="settings">Cài đặt</button> để dán key miễn phí từ Google AI Studio trước nhé.
+        </div>
+
+        <label class="dropzone" id="pdf-dropzone">
+          <input type="file" id="pdf-file-input" accept="application/pdf" hidden />
+          <div class="dropzone-title" id="pdf-file-label">Chọn hoặc kéo thả file PDF đề SAT vào đây</div>
+          <div class="dropzone-sub" id="pdf-file-meta">Hỗ trợ cả PDF scan ảnh, công thức toán, biểu đồ</div>
+        </label>
+
+        <div class="import-options">
+          <label class="field">
+            <span>Tên bộ đề</span>
+            <input type="text" id="import-deck-name" placeholder="VD: SAT Practice Test 1" />
+          </label>
+          <label class="field">
+            <span>Trang chứa câu hỏi (để trống = tách hết)</span>
+            <input type="text" id="import-question-pages" placeholder="VD: 1-20 hoặc 2-15, 18-30" />
+          </label>
+          <label class="field">
+            <span>Trang chứa Answer Key (bảng đáp án cuối file)</span>
+            <input type="text" id="import-answer-pages" placeholder="VD: 31-32 (để trống nếu không có)" />
+          </label>
+          <label class="field checkbox-field">
+            <input type="checkbox" id="import-enable-review" checked />
+            <span>Bật bước AI tự kiểm duyệt &amp; viết giải thích sau khi tách</span>
+          </label>
+        </div>
+
+        <div class="import-actions">
+          <button class="btn btn-primary" id="btn-run-import" disabled>Bắt đầu tách câu hỏi</button>
+          <button class="btn btn-outline hidden" id="btn-cancel-import">Dừng lại</button>
+        </div>
+
+        <div id="import-progress-box" class="progress-box hidden">
+          <div class="progress-header">
+            <span id="import-status-text">Đang chuẩn bị...</span>
+            <span id="import-percent-text">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="import-progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="import-log" id="import-log"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: BLUEBOOK PRACTICE -->
+    <section id="view-practice" class="view">
+      <div id="practice-empty" class="card empty-state">
+        <h3>Chưa có phiên làm bài nào</h3>
+        <p class="muted">Hãy vào tab <strong>Ngân hàng</strong>, lọc chuyên mục Verbal/Math muốn học rồi bấm <strong>Bắt đầu làm bài</strong>.</p>
+        <button class="btn btn-primary" data-goto="bank">Về Ngân hàng câu hỏi</button>
+      </div>
+
+      <div id="practice-shell" class="bluebook-shell hidden">
+        <!-- Bluebook Header -->
+        <div class="bb-header">
+          <div class="bb-header-left">
+            <strong id="bb-section-title">Reading and Writing</strong>
+            <span class="bb-domain-chip" id="bb-domain-chip">Craft and Structure</span>
+          </div>
+          <div class="bb-header-center">
+            <span id="bb-timer" class="bb-timer">00:00</span>
+            <button class="btn-mini" id="bb-toggle-timer">Ẩn giờ</button>
+          </div>
+          <div class="bb-header-right">
+            <select id="bb-mode-select" class="bb-mode-select" aria-label="Chế độ làm bài">
+              <option value="instant">⚡ Ấn biết ngay</option>
+              <option value="study">📖 Tự học</option>
+              <option value="exam">⏱ Thi thử</option>
+            </select>
+            <button class="btn btn-primary btn-sm" id="bb-submit-btn">Nộp bài</button>
+          </div>
+        </div>
+
+        <!-- Bluebook Body (Split Pane) -->
+        <div class="bb-body" id="bb-body">
+          <div class="bb-pane bb-left" id="bb-left-pane">
+            <div id="bb-figure-wrap" class="bb-figure-wrap hidden">
+              <img id="bb-figure-img" alt="Hình minh họa câu hỏi" />
+            </div>
+            <div id="bb-passage" class="bb-passage"></div>
+          </div>
+
+          <div class="bb-pane bb-right">
+            <div class="bb-q-toolbar">
+              <span class="bb-q-num" id="bb-q-num">1</span>
+              <button class="bb-tool-btn" id="bb-flag-btn" title="Đánh dấu xem lại">
+                ⚑ Đánh dấu
+              </button>
+              <button class="bb-tool-btn" id="bb-strike-toggle" title="Bật/tắt chế độ gạch bỏ đáp án nhiễu">
+                <span class="strike-icon">ABC</span>
+              </button>
+              <span class="bb-review-badge hidden" id="bb-review-badge">⚠ Cần kiểm tra</span>
+            </div>
+
+            <div id="bb-stem" class="bb-stem"></div>
+
+            <!-- MCQ Choices -->
+            <div id="bb-choices" class="bb-choices"></div>
+
+            <!-- SPR Fill-in-the-blank -->
+            <div id="bb-spr-wrap" class="bb-spr-wrap hidden">
+              <label class="spr-label" for="bb-spr-input">Nhập đáp án (Student-Produced Response):</label>
+              <input type="text" id="bb-spr-input" class="spr-input" placeholder="VD: 3/4, 0.75, -12" autocomplete="off" />
+              <div class="spr-preview">Xem trước: <strong id="bb-spr-preview">—</strong></div>
+              <div class="spr-hint">Hỗ trợ số nguyên, số thập phân (.75 hoặc 0.75), phân số (3/4), số âm (-5).</div>
+            </div>
+
+            <div class="bb-check-row" id="bb-check-row">
+              <button class="btn btn-outline btn-sm" id="bb-check-one-btn">Kiểm tra câu này</button>
+            </div>
+
+            <div id="bb-feedback" class="bb-feedback hidden"></div>
+          </div>
+        </div>
+
+        <!-- Bluebook Footer -->
+        <div class="bb-footer">
+          <div class="bb-footer-left">
+            <span id="bb-deck-label" class="muted"></span>
+          </div>
+          <div class="bb-footer-center">
+            <button class="bb-nav-trigger" id="bb-nav-trigger">
+              Câu <span id="bb-nav-pos">1 / 1</span> ▲
+            </button>
+          </div>
+          <div class="bb-footer-right">
+            <button class="btn btn-outline btn-sm" id="bb-prev-btn">Quay lại</button>
+            <button class="btn btn-primary btn-sm" id="bb-next-btn">Tiếp theo</button>
+          </div>
+        </div>
+
+        <!-- Bluebook Question Navigator Popover -->
+        <div id="bb-nav-popover" class="bb-nav-popover hidden">
+          <div class="bb-nav-popover-head">
+            <strong>Danh sách câu hỏi</strong>
+            <button class="btn-mini" id="bb-nav-close">Đóng</button>
+          </div>
+          <div class="bb-nav-legend">
+            <span><i class="dot current"></i> Đang làm</span>
+            <span><i class="dot answered"></i> Đã trả lời</span>
+            <span><i class="dot flagged"></i> Đánh dấu</span>
+          </div>
+          <div id="bb-nav-grid" class="bb-nav-grid"></div>
+        </div>
+      </div>
+
+      <!-- Practice Results Summary -->
+      <div id="practice-results" class="card results-card hidden">
+        <h2>Kết quả bài làm</h2>
+        <div id="results-summary" class="results-summary"></div>
+        <div id="results-domains" class="results-domains"></div>
+        <div class="results-actions">
+          <button class="btn btn-primary" id="btn-review-answers">Xem lại từng câu</button>
+          <button class="btn btn-outline" id="btn-retry-wrong">Làm lại các câu sai</button>
+          <button class="btn btn-ghost" data-goto="bank">Về Ngân hàng</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: SETTINGS & SYNC -->
+    <section id="view-settings" class="view">
+      <div class="card settings-card">
+        <h2>Cài đặt Gemini API (Miễn phí)</h2>
+        <p class="muted">
+          API Key chỉ lưu trong trình duyệt trên máy của bạn (<code>localStorage</code>), dùng để gọi trực tiếp Google Gemini Vision.
+          Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+        </p>
+
+        <div class="settings-form">
+          <label class="field">
+            <span>Gemini API Key</span>
+            <input type="password" id="setting-api-key" placeholder="AIza..." autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Model Gemini (tự động dự phòng nếu quá tải)</span>
+            <select id="setting-model">
+              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Khuyên dùng — nhanh, ổn định nhất)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh, miễn phí cao)</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Ổn định, đọc ảnh &amp; toán tốt)</option>
+              <option value="gemini-flash-latest">gemini-flash-latest (Bản Flash mới nhất)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Mạnh hơn cho toán khó)</option>
+              <option value="gemini-pro-latest">gemini-pro-latest (Bản Pro mới nhất)</option>
+            </select>
+          </label>
+          <div class="settings-btn-row">
+            <button class="btn btn-primary" id="btn-save-settings">Lưu cài đặt</button>
+            <button class="btn btn-outline" id="btn-test-api">Kiểm tra &amp; Tải model</button>
+          </div>
+          <div id="settings-saved-msg" class="saved-msg hidden"></div>
+        </div>
+      </div>
+
+      <div class="card settings-card">
+        <h2>Đồng bộ Cloud tự động (Supabase miễn phí)</h2>
+        <p class="muted">
+          Tách PDF trên PC là điện thoại tự hiện đề và lịch sử câu sai ngay. Tạo 1 project miễn phí tại
+          <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">Supabase</a>, chạy đoạn SQL tạo bảng bên dưới 1 lần, rồi dán URL + Anon Key vào đây (dùng chung cho cả PC &amp; điện thoại).
+        </p>
+        <div class="settings-form">
+          <label class="field">
+            <span>Supabase Project URL</span>
+            <input type="text" id="setting-sb-url" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Supabase Anon / Publishable Key</span>
+            <input type="password" id="setting-sb-anon" placeholder="eyJ... hoặc sb_publishable_..." autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Mã đồng bộ cá nhân (Sync Code — đặt giống nhau giữa PC và điện thoại)</span>
+            <input type="text" id="setting-sb-code" placeholder="VD: sat-cua-tao-2026" autocomplete="off" />
+          </label>
+          <div class="settings-btn-row">
+            <button class="btn btn-primary" id="btn-save-sync">Lưu &amp; Đồng bộ ngay</button>
+            <button class="btn btn-outline" id="btn-copy-sql">Copy SQL tạo bảng</button>
+          </div>
+          <div id="sync-status-msg" class="saved-msg hidden"></div>
+          <details class="sql-details">
+            <summary>Xem câu lệnh SQL tạo bảng trên Supabase (chỉ chạy 1 lần)</summary>
+            <pre id="supabase-sql-box" class="sql-box"></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="card settings-card">
+        <h2>Sao lưu / Chuyển thủ công (JSON)</h2>
+        <p class="muted">
+          Xuất toàn bộ bộ đề, hình vẽ đã cắt và lịch sử làm sai ra 1 file <code>.json</code> để chuyển sang điện thoại hoặc sao lưu.
+        </p>
+        <div class="sync-actions">
+          <button class="btn btn-primary" id="btn-export-json">Xuất file sao lưu (.json)</button>
+          <label class="btn btn-outline">
+            Nhập file sao lưu (.json)
+            <input type="file" id="import-json-input" accept="application/json" hidden />
+          </label>
+          <button class="btn btn-danger-ghost" id="btn-clear-all">Xóa toàn bộ dữ liệu</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- QUICK EDIT MODAL -->
+  <div id="edit-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="edit-modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Chỉnh sửa &amp; Duyệt câu hỏi</h3>
+        <button class="btn-mini" id="edit-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="edit-review-notes" class="alert alert-warn hidden"></div>
+        <div class="filter-grid">
+          <label class="field">
+            <span>Phần chính</span>
+            <select id="edit-section">
+              <option value="verbal">Verbal</option>
+              <option value="math">Math</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Chuyên mục (Domain)</span>
+            <select id="edit-domain"></select>
+          </label>
+          <label class="field">
+            <span>Loại câu</span>
+            <select id="edit-type">
+              <option value="mcq">Trắc nghiệm (MCQ)</option>
+              <option value="spr">Điền ô (SPR)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Đáp án đúng</span>
+            <input type="text" id="edit-correct" placeholder="A/B/C/D hoặc số/phân số" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Đoạn văn / Ngữ cảnh (Passage)</span>
+          <textarea id="edit-passage" rows="3"></textarea>
+        </label>
+        <label class="field">
+          <span>Câu hỏi (Stem — hỗ trợ LaTeX $...$)</span>
+          <textarea id="edit-stem" rows="3"></textarea>
+        </label>
+        <div id="edit-choices-wrap" class="edit-choices-grid">
+          <label class="field"><span>A</span><input type="text" id="edit-choice-A" /></label>
+          <label class="field"><span>B</span><input type="text" id="edit-choice-B" /></label>
+          <label class="field"><span>C</span><input type="text" id="edit-choice-C" /></label>
+          <label class="field"><span>D</span><input type="text" id="edit-choice-D" /></label>
+        </div>
+        <label class="field">
+          <span>Giải thích</span>
+          <textarea id="edit-explanation" rows="2"></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="edit-save-btn">Lưu &amp; Đánh dấu đã duyệt</button>
+        <button class="btn btn-outline" id="edit-cancel-btn">Hủy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX -->
+  <div id="img-lightbox" class="modal hidden">
+    <div class="modal-backdrop" id="lightbox-close"></div>
+    <img id="lightbox-img" class="lightbox-img" alt="Phóng to hình" />
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

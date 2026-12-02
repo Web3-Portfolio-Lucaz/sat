@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SAT Prep Core Self-Tests</title>
+  <style>
+    body { font-family: ui-monospace, Consolas, monospace; padding: 20px; background: #111827; color: #e5e7eb; }
+    .pass { color: #34d399; }
+    .fail { color: #f87171; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>SAT Prep Core Unit Tests</h2>
+  <pre id="out">Running...</pre>
+  <script type="module">
+    import {
+      parsePageRanges,
+      extractJsonFromText,
+      isSprAnswerCorrect,
+      isAnswerCorrect,
+      hasUnbalancedLatex,
+      normalizeQuestion,
+      filterQuestions,
+      mergeImportedQuestions
+    } from './core.js';
+    import { mergeCloudAndLocal } from './sync.js';
+
+    const results = [];
+    function assert(name, cond) {
+      results.push({ name, ok: Boolean(cond) });
+      if (!cond) console.error('FAIL:', name);
+    }
+
+    // 1. Page range parser
+    assert('parsePageRanges empty -> all pages', JSON.stringify(parsePageRanges('', 4)) === '[1,2,3,4]');
+    assert('parsePageRanges mixed + reversed + out-of-bounds',
+      JSON.stringify(parsePageRanges('3-1, 5, 10-12', 6)) === '[1,2,3,5]');
+
+    // 2. JSON extractor
+    assert('extractJsonFromText fenced json',
+      extractJsonFromText('Here is JSON:\n```json\n{"a":1}\n```').a === 1);
+    assert('extractJsonFromText raw array with prose',
+      extractJsonFromText('Result: [{"id":2}] done')[0].id === 2);
+
+    // 3. SPR Math answer equivalence
+    assert('SPR fraction equals decimal (1/2 == 0.5)', isSprAnswerCorrect('0.5', '1/2'));
+    assert('SPR leading dot (.5 == 1/2)', isSprAnswerCorrect('.5', '1/2'));
+    assert('SPR unreduced fraction (2/4 == 0.5)', isSprAnswerCorrect('2/4', '0.5'));
+    assert('SPR negative fraction (-3/4 == -.75)', isSprAnswerCorrect('-.75', '-3/4'));
+    assert('SPR repeating decimal truncation (.666 == 2/3)', isSprAnswerCorrect('.666', '2/3'));
+    assert('SPR repeating decimal rounding (.667 == 2/3)', isSprAnswerCorrect('.667', '2/3'));
+    assert('SPR multiple accepted answers ("3 or -3")', isSprAnswerCorrect('-3', '3 or -3'));
+    assert('SPR rejects wrong number', !isSprAnswerCorrect('0.65', '2/3'));
+    assert('SPR rejects 2-digit truncation (.66 != 2/3)', !isSprAnswerCorrect('.66', '2/3'));
+    assert('SPR rejects division by zero', !isSprAnswerCorrect('1/0', '0'));
+
+    // 4. LaTeX balance & local validation
+    assert('hasUnbalancedLatex detects unclosed $', hasUnbalancedLatex('Solve $x + 1 = 2'));
+    assert('hasUnbalancedLatex allows balanced $ and escaped \\$', !hasUnbalancedLatex('Price is \\$5 for $x=2$'));
+
+    const badMcq = normalizeQuestion({ section: 'math', type: 'mcq', stem: 'Find x', choices: { A: '1', B: '2' }, correctAnswer: 'A' });
+    assert('normalizeQuestion flags missing choices as needs_review', badMcq.reviewStatus === 'needs_review');
+
+    const arrMcq = normalizeQuestion({ section: 'verbal', type: 'mcq', stem: 'Choose word', choices: ['one', 'two', 'three', 'four'], correctAnswer: 'C' });
+    assert('normalizeQuestion accepts array choices', arrMcq.reviewStatus === 'verified' && arrMcq.choices.C === 'three');
+
+    const goodSpr = normalizeQuestion({ section: 'math', type: 'spr', domain: 'Algebra', stem: 'Solve $2x = 1$', correctAnswer: '1/2' });
+    assert('normalizeQuestion verifies valid SPR', goodSpr.reviewStatus === 'verified');
+    assert('isAnswerCorrect works on normalized SPR', isAnswerCorrect(goodSpr, '0.5'));
+
+    // 5. Filter & Merge
+    const q1 = normalizeQuestion({ id: 'a', section: 'verbal', domain: 'Craft and Structure', stem: 'Vocab test', choices: { A:'1',B:'2',C:'3',D:'4' }, correctAnswer: 'A' });
+    const q2 = normalizeQuestion({ id: 'b', section: 'math', domain: 'Algebra', type: 'spr', stem: 'Linear', correctAnswer: '5', stats: { lastResult: 'wrong' } });
+    assert('filterQuestions by section=math', filterQuestions([q1, q2], { section: 'math' }).length === 1);
+    assert('filterQuestions by wrong status', filterQuestions([q1, q2], { status: 'wrong' })[0].id === 'b');
+
+    const merged = mergeImportedQuestions([q1], [q1, q2]);
+    assert('mergeImportedQuestions deduplicates by id', merged.questions.length === 2 && merged.added === 1 && merged.updated === 1);
+
+    // 6. Cloud sync merge (newest updatedAt wins + local-only queued for push)
+    const syncRes = mergeCloudAndLocal(
+      [{ id: 'q1', stem: 'local-old', updatedAt: 100 }, { id: 'q2', stem: 'local-only', updatedAt: 200 }],
+      [{ id: 'q1', data: { id: 'q1', stem: 'remote-new' }, updated_at: 300 }, { id: 'q3', data: { id: 'q3', stem: 'remote-only' }, updated_at: 150 }]
+    );
+    assert('mergeCloudAndLocal picks newer remote and pulls remote-only',
+      syncRes.merged.length === 3 && syncRes.pulledCount === 2 && syncRes.merged.find((x) => x.id === 'q1').stem === 'remote-new');
+    assert('mergeCloudAndLocal queues local-only for push',
+      syncRes.toPush.length === 1 && syncRes.toPush[0].id === 'q2');
+
+    const passed = results.filter((r) => r.ok).length;
+    const out = document.getElementById('out');
+    out.innerHTML = results.map((r) =>
+      `<span class="${r.ok ? 'pass' : 'fail'}">${r.ok ? 'PASS' : 'FAIL'}</span> ${r.name}`
+    ).join('\n') + `\n\nSUMMARY: ${passed}/${results.length} passed`;
+    document.title = `TESTS: ${passed}/${results.length}`;
+  </script>
+</body>
+</html>
