@@ -20,8 +20,13 @@
       isAnswerCorrect,
       hasUnbalancedLatex,
       normalizeQuestion,
+      normalizeSubskill,
+      getSkillsForDomain,
+      getSubskillShort,
       filterQuestions,
-      mergeImportedQuestions
+      mergeImportedQuestions,
+      computeDomainMastery,
+      clampSplitRatio
     } from './core.js';
     import { mergeCloudAndLocal } from './sync.js';
 
@@ -86,6 +91,64 @@
       syncRes.merged.length === 3 && syncRes.pulledCount === 2 && syncRes.merged.find((x) => x.id === 'q1').stem === 'remote-new');
     assert('mergeCloudAndLocal queues local-only for push',
       syncRes.toPush.length === 1 && syncRes.toPush[0].id === 'q2');
+
+    // 7. Subskill taxonomy & normalization
+    assert('getSkillsForDomain returns 5 skills for Algebra', getSkillsForDomain('math', 'Algebra').length === 5);
+    assert('getSubskillShort returns WIC for Words in Context', getSubskillShort('verbal', 'Craft and Structure', 'Words in Context') === 'WIC');
+    assert('normalizeSubskill: WIC -> Words in Context',
+      normalizeSubskill('verbal', 'Craft and Structure', 'WIC') === 'Words in Context');
+    assert('normalizeSubskill: cross text -> Cross-Text Connections',
+      normalizeSubskill('verbal', 'Craft and Structure', 'cross text') === 'Cross-Text Connections');
+    assert('normalizeSubskill: Unit Conversion -> Ratios, rates, proportional relationships, and units',
+      normalizeSubskill('math', 'Problem-Solving and Data Analysis', 'Unit Conversion') === 'Ratios, rates, proportional relationships, and units');
+    assert('normalizeSubskill: 3D Solids (Cone) -> Area and volume',
+      normalizeSubskill('math', 'Geometry and Trigonometry', '3D Solids (Cone)') === 'Area and volume');
+    assert('normalizeSubskill: Linear equations in two variables -> Linear equations in two variables',
+      normalizeSubskill('math', 'Algebra', 'Linear equations in two variables') === 'Linear equations in two variables');
+    assert('normalizeSubskill: Linear equations with two variables -> Linear equations in two variables',
+      normalizeSubskill('math', 'Algebra', 'Linear equations with two variables') === 'Linear equations in two variables');
+    assert('normalizeSubskill: Quadratic function -> Nonlinear functions',
+      normalizeSubskill('math', 'Advanced Math', 'Quadratic function') === 'Nonlinear functions');
+
+    // 8. filterQuestions with subskill
+    const qSub1 = normalizeQuestion({
+      id: 's1', section: 'verbal', domain: 'Craft and Structure', subskill: 'WIC',
+      stem: 'Vocab in context question', choices: { A: 'a', B: 'b', C: 'c', D: 'd' }, correctAnswer: 'A',
+      stats: { lastResult: 'correct' }
+    });
+    const qSub2 = normalizeQuestion({
+      id: 's2', section: 'verbal', domain: 'Craft and Structure', subskill: 'cross text',
+      stem: 'Paired passage question', choices: { A: 'a', B: 'b', C: 'c', D: 'd' }, correctAnswer: 'B',
+      stats: { lastResult: 'wrong' }
+    });
+    const qSub3 = normalizeQuestion({
+      id: 's3', section: 'math', domain: 'Algebra', subskill: 'Linear equations in two variables',
+      type: 'spr', stem: 'Find y when x=2', correctAnswer: '4'
+    });
+    assert('filterQuestions by subskill',
+      filterQuestions([qSub1, qSub2, qSub3], { subskill: 'Cross-Text Connections' }).map((x) => x.id).join(',') === 's2');
+
+    // 9. computeDomainMastery
+    const mastery = computeDomainMastery([qSub1, qSub2, qSub3]);
+    const craftStat = mastery.verbal.find((d) => d.id === 'Craft and Structure');
+    const infoStat = mastery.verbal.find((d) => d.id === 'Information and Ideas');
+    const algStat = mastery.math.find((d) => d.id === 'Algebra');
+    assert('computeDomainMastery counts & accuracy %',
+      craftStat.total === 2 && craftStat.attempted === 2 && craftStat.correct === 1 && craftStat.wrong === 1 && craftStat.accuracy === 50);
+    assert('computeDomainMastery 0-count empty domain has null accuracy',
+      infoStat.total === 0 && infoStat.attempted === 0 && infoStat.accuracy === null);
+    assert('computeDomainMastery unattempted domain has null accuracy',
+      algStat.total === 1 && algStat.attempted === 0 && algStat.accuracy === null);
+    assert('computeDomainMastery per-skill counts',
+      craftStat.skills.find((s) => s.id === 'Words in Context').total === 1 &&
+      craftStat.skills.find((s) => s.id === 'Words in Context').wrong === 0 &&
+      craftStat.skills.find((s) => s.id === 'Cross-Text Connections').total === 1 &&
+      craftStat.skills.find((s) => s.id === 'Cross-Text Connections').wrong === 1);
+
+    // 10. clampSplitRatio
+    assert('clampSplitRatio(0.1) -> 0.3', clampSplitRatio(0.1) === 0.3);
+    assert('clampSplitRatio(0.95) -> 0.7', clampSplitRatio(0.95) === 0.7);
+    assert('clampSplitRatio(NaN) -> 0.5', clampSplitRatio(NaN) === 0.5);
 
     const passed = results.filter((r) => r.ok).length;
     const out = document.getElementById('out');

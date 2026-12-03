@@ -199,11 +199,14 @@ For Student-Produced Response (grid-in / fill-in) math answers, keep all accepte
   return result?.entries ? result : { entries: [] };
 }
 
+const formatDomainGuide = (domains) =>
+  domains.map((d) => `- "${d.id}" -> subskills: ${d.skills.map((s) => `"${s.id}"`).join(', ')}`).join('\n');
+
 const DOMAIN_GUIDE = [
-  'Verbal domains (section = "verbal"):',
-  ...SAT_TAXONOMY.verbal.map((d) => `- "${d.id}"`),
-  'Math domains (section = "math"):',
-  ...SAT_TAXONOMY.math.map((d) => `- "${d.id}"`)
+  'Verbal domains & official subskills (section = "verbal"):',
+  formatDomainGuide(SAT_TAXONOMY.verbal),
+  'Math domains & official subskills (section = "math"):',
+  formatDomainGuide(SAT_TAXONOMY.math)
 ].join('\n');
 
 export async function extractQuestionsBatch({
@@ -239,7 +242,7 @@ Formatting rules:
       "pageIndex": 0,
       "section": "verbal" | "math",
       "domain": "exact domain name from list above",
-      "subskill": "short specific skill e.g. Words in Context, Linear Equations",
+      "subskill": "exact official subskill name from the guide above",
       "type": "mcq" | "spr",
       "passage": "",
       "stem": "question text",
@@ -284,6 +287,7 @@ export async function aiSelfReviewQuestions({ apiKey, model, questions, onProgre
       number: q.number,
       section: q.section,
       domain: q.domain,
+      subskill: q.subskill,
       type: q.type,
       passage: q.passage,
       stem: q.stem,
@@ -296,7 +300,8 @@ export async function aiSelfReviewQuestions({ apiKey, model, questions, onProgre
 For EACH question below:
 1. Check if the text/math has OCR typos, missing words, broken LaTeX, or missing choices.
 2. Independently solve/verify whether "correctAnswer" is mathematically/logically correct (note: if hasFigure is true and the question relies on the image you cannot see here, do NOT flag the answer wrong just because the figure is hidden—only check text/format/choices).
-3. Verify "section" ("verbal" or "math") and "domain" fit the official Digital SAT taxonomy.
+3. Verify "section" ("verbal" or "math"), "domain", and "subskill" fit the official Digital SAT taxonomy:
+${DOMAIN_GUIDE}
 4. Provide a concise Vietnamese "explanation" (1–3 sentences) explaining why the correct answer is right.
 5. Set "status" to "verified" if clean, or "needs_review" if anything looks suspicious or broken, with short Vietnamese "issues".
 
@@ -310,6 +315,7 @@ Return ONLY valid JSON:
       "explanation": "Giải thích ngắn gọn bằng tiếng Việt...",
       "suggestedSection": "verbal" | "math",
       "suggestedDomain": "exact domain name",
+      "suggestedSubskill": "exact official subskill name",
       "fixedStem": null,
       "fixedCorrectAnswer": null
     }
@@ -332,6 +338,7 @@ ${JSON.stringify(compact)}`;
           ...q,
           section: r.suggestedSection || q.section,
           domain: r.suggestedDomain || q.domain,
+          subskill: r.suggestedSubskill || q.subskill,
           stem: r.fixedStem ? String(r.fixedStem) : q.stem,
           correctAnswer: r.fixedCorrectAnswer ? String(r.fixedCorrectAnswer) : q.correctAnswer,
           explanation: r.explanation ? String(r.explanation) : q.explanation,

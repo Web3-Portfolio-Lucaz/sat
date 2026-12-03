@@ -5,7 +5,11 @@ import {
   isAnswerCorrect,
   filterQuestions,
   normalizeQuestion,
-  mergeImportedQuestions
+  mergeImportedQuestions,
+  getSkillsForDomain,
+  getSubskillShort,
+  computeDomainMastery,
+  clampSplitRatio
 } from './core.js';
 import { getAllQuestions, saveQuestions, deleteQuestion, clearAllQuestions } from './db.js';
 import {
@@ -30,17 +34,21 @@ import {
 
 const STORAGE_KEY_API = 'sat_prep_gemini_key';
 const STORAGE_KEY_MODEL = 'sat_prep_gemini_model';
+const THEME_STORAGE_KEY = 'sat_prep_theme';
+const SPLIT_STORAGE_KEY = 'sat_prep_split';
 
 const state = {
   questions: [],
   filters: {
     section: 'all',
     domain: 'all',
+    subskill: 'all',
     type: 'all',
     status: 'all',
     deckId: 'all',
     search: ''
   },
+  bankVisibleLimit: 30,
   selectedPdfFile: null,
   selectedPdfDoc: null,
   importAbortController: null,
@@ -57,6 +65,10 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function formatPassageHtml(passage) {
+  return escapeHtml(passage).replace(/(^|\n)(Text\s+[12]\b[:.]?)/gi, '$1<strong class="cross-text-label">$2</strong>');
 }
 
 function renderMath(el) {
@@ -134,10 +146,38 @@ async function syncWithCloud(silent = false) {
   }
 }
 
+// --- Theme ---
+function applyTheme(theme, persist = false) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = normalized;
+  const metaTheme = $('meta-theme-color');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', normalized === 'dark' ? '#0b0d12' : '#f5f6fa');
+  }
+  const toggleBtn = $('btn-theme-toggle');
+  if (toggleBtn) {
+    const isDark = normalized === 'dark';
+    const label = isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối';
+    toggleBtn.setAttribute('aria-label', label);
+    toggleBtn.setAttribute('title', label);
+    toggleBtn.innerHTML = isDark
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg><span>Sáng</span>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span>Tối</span>';
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch {
+      // Ignore storage write failure
+    }
+  }
+}
+
 // --- Navigation ---
 function switchView(name) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
-  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  document.querySelectorAll('.nav-btn, .mobile-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  document.body.classList.toggle('in-practice', name === 'practice');
   if (name === 'import') updateImportKeyWarning();
   if (name === 'bank') renderBank();
 }
@@ -174,7 +214,7 @@ function createMathModule1Questions() {
       explanation: 'Đường tròn tiếp xúc trục $Oy$ ($x=0$) tại đúng 1 điểm khi $|h| = r$. Bán kính $r = \\sqrt{16} = 4$; chỉ câu C có tâm $(4, 9)$ thỏa $|h| = 4 = r$.'
     },
     {
-      id: 'm1_q2', number: '2', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles & Tangent Lines',
+      id: 'm1_q2', number: '2', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles',
       type: 'mcq',
       stem: 'A circle in the $xy$-plane has its center at $(-1, 1)$. Line $t$ is tangent to this circle at the point $(5, -4)$. Which of the following points also lies on line $t$?',
       choices: {
@@ -224,7 +264,7 @@ function createMathModule1Questions() {
       explanation: '$A = 4.68B = 0.0078C \\Rightarrow C = \\frac{4.68}{0.0078}B = 600B = 60,000\\%$ của $B$. Vậy $p = 60000$.'
     },
     {
-      id: 'm1_q7', number: '7', page: 2, section: 'math', domain: 'Advanced Math', subskill: 'Isolating Quantities',
+      id: 'm1_q7', number: '7', page: 2, section: 'math', domain: 'Advanced Math', subskill: 'Nonlinear equations and systems',
       type: 'mcq',
       passage: '$$\\frac{20}{p} = \\frac{20}{q} - \\frac{20}{r} - \\frac{20}{s}$$',
       stem: 'The given equation relates the positive variables $p$, $q$, $r$, and $s$. Which of the following is equivalent to $q$?',
@@ -238,7 +278,7 @@ function createMathModule1Questions() {
       explanation: 'Chia cả hai vế cho $20$: $\\frac{1}{q} = \\frac{1}{p} + \\frac{1}{r} + \\frac{1}{s} = \\frac{rs + ps + pr}{prs} \\Rightarrow q = \\frac{prs}{pr + ps + rs}$.'
     },
     {
-      id: 'm1_q8', number: '8', page: 2, section: 'math', domain: 'Advanced Math', subskill: 'Polynomial Equations',
+      id: 'm1_q8', number: '8', page: 2, section: 'math', domain: 'Advanced Math', subskill: 'Nonlinear equations and systems',
       type: 'spr',
       passage: '$$\\frac{1}{7}(x - k)(16 - x^2) = 0$$',
       stem: 'In the given equation, $k$ is a positive constant. The sum of the solutions to the equation is $59$. What is the value of $k$?',
@@ -247,7 +287,7 @@ function createMathModule1Questions() {
       explanation: 'Phương trình có các nghiệm $x = k$, $x = 4$, $x = -4$. Tổng các nghiệm là $k + 4 + (-4) = k = 59$.'
     },
     {
-      id: 'm1_q9', number: '9', page: 2, section: 'math', domain: 'Geometry and Trigonometry', subskill: '3D Solids (Cone)',
+      id: 'm1_q9', number: '9', page: 2, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Area and volume',
       type: 'mcq',
       stem: 'A right circular cone has a volume of $71,148\\pi$ cubic centimeters and the area of its base is $5,929\\pi$ square centimeters. What is the slant height, in centimeters, of this cone?',
       choices: { A: '$12$', B: '$36$', C: '$77$', D: '$85$' },
@@ -255,7 +295,7 @@ function createMathModule1Questions() {
       explanation: 'Bán kính đáy $r = \\sqrt{5929} = 77$. Chiều cao $h = \\frac{3V}{B} = \\frac{3 \\cdot 71148}{5929} = 36$. Đường sinh $l = \\sqrt{r^2 + h^2} = \\sqrt{77^2 + 36^2} = \\sqrt{7225} = 85$.'
     },
     {
-      id: 'm1_q10', number: '10', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Unit Conversion',
+      id: 'm1_q10', number: '10', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios, rates, proportional relationships, and units',
       type: 'mcq',
       stem: 'A certain town has an area of $4.36$ square miles. What is the area, in square yards, of this town? ($1\\text{ mile} = 1,760\\text{ yards}$)',
       choices: { A: '$404$', B: '$7,674$', C: '$710,459$', D: '$13,505,536$' },
@@ -263,7 +303,7 @@ function createMathModule1Questions() {
       explanation: 'Đổi diện tích: $4.36 \\times 1760^2 = 4.36 \\times 3,097,600 = 13,505,536$ square yards.'
     },
     {
-      id: 'm1_q11', number: '11', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios & Area Scaling',
+      id: 'm1_q11', number: '11', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios, rates, proportional relationships, and units',
       type: 'spr',
       stem: 'For an electric field passing through a flat surface perpendicular to it, the electric flux of the electric field through the surface is the product of the electric field’s strength and the area of the surface. A certain flat surface consists of two adjacent squares, where the side length, in meters, of the larger square is $3$ times the side length, in meters, of the smaller square. An electric field with strength $29.00$ volts per meter passes uniformly through this surface, which is perpendicular to the electric field. If the total electric flux of the electric field through this surface is $4,640\\text{ volts}\\cdot\\text{meters}$, what is the electric flux, in $\\text{volts}\\cdot\\text{meters}$, of the electric field through the larger square?',
       choices: null,
@@ -271,7 +311,7 @@ function createMathModule1Questions() {
       explanation: 'Cạnh hình vuông lớn gấp $3$ lần hình vuông nhỏ nên diện tích gấp $3^2 = 9$ lần (chiếm $\\frac{9}{10}$ tổng diện tích). Vì điện trường đều, thông lượng qua hình vuông lớn là $\\frac{9}{10} \\times 4,640 = 4,176$.'
     },
     {
-      id: 'm1_q12', number: '12', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Unit Conversion',
+      id: 'm1_q12', number: '12', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios, rates, proportional relationships, and units',
       type: 'mcq',
       stem: 'A rectangle has an area of $3,168$ square inches. What is the area, in square feet, of this rectangle? ($1\\text{ foot} = 12\\text{ inches}$)',
       choices: { A: '$22$', B: '$56.3$', C: '$264$', D: '$675.4$' },
@@ -318,7 +358,7 @@ function createDemoQuestions() {
       number: '1',
       section: 'math',
       domain: 'Algebra',
-      subskill: 'Linear Equations',
+      subskill: 'Linear equations in one variable',
       type: 'mcq',
       passage: '',
       stem: 'If $3x - 7 = 2x + 5$, what is the value of $4x - 10$?',
@@ -331,7 +371,7 @@ function createDemoQuestions() {
       number: '2',
       section: 'math',
       domain: 'Advanced Math',
-      subskill: 'Quadratic Equations',
+      subskill: 'Nonlinear equations and systems',
       type: 'spr',
       passage: 'The function $f$ is defined by $f(x) = 2x^2 - 5x + 2$.',
       stem: 'What is the smallest positive value of $x$ for which $f(x) = 0$?',
@@ -359,7 +399,83 @@ function populateDomainSelect(selectEl, section, includeAll = true) {
   }
 }
 
+function populateSubskillSelect(selectEl, section, domainId, includeAll = true) {
+  const prev = selectEl.value;
+  let skills = [];
+  if (domainId && domainId !== 'all') {
+    const resolvedSection = section === 'all'
+      ? (SAT_TAXONOMY.verbal.some((d) => d.id === domainId) ? 'verbal' : 'math')
+      : section;
+    skills = getSkillsForDomain(resolvedSection, domainId);
+  } else {
+    const domains = section === 'verbal'
+      ? SAT_TAXONOMY.verbal
+      : section === 'math'
+        ? SAT_TAXONOMY.math
+        : ALL_DOMAINS;
+    skills = domains.flatMap((d) => d.skills || []);
+  }
+  selectEl.innerHTML = (includeAll ? '<option value="all">Tất cả dạng bài</option>' : '') +
+    skills.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} (${escapeHtml(s.short)})</option>`).join('');
+  if ([...selectEl.options].some((o) => o.value === prev)) {
+    selectEl.value = prev;
+  } else if (includeAll) {
+    selectEl.value = 'all';
+  } else if (selectEl.options.length > 0) {
+    selectEl.value = selectEl.options[0].value;
+  }
+}
+
+function renderDomainMasteryGrid() {
+  const container = $('domain-mastery-grid');
+  if (!container) return;
+  const mastery = computeDomainMastery(state.questions);
+  const groups = [];
+  if (state.filters.section === 'all' || state.filters.section === 'verbal') {
+    groups.push({ title: 'Reading & Writing (Verbal)', items: mastery.verbal });
+  }
+  if (state.filters.section === 'all' || state.filters.section === 'math') {
+    groups.push({ title: 'Math', items: mastery.math });
+  }
+
+  container.innerHTML = groups.map((g) => `
+    <div class="mastery-group">
+      <div class="mastery-group-title">${escapeHtml(g.title)}</div>
+      <div class="mastery-cards">
+        ${g.items.map((d) => {
+          const subMatch = String(d.label || '').match(/\(([^)]+)\)/);
+          const subText = subMatch ? subMatch[1] : '';
+          const accText = d.accuracy === null ? 'Chưa luyện' : `${d.accuracy}% đúng`;
+          const pct = d.accuracy ?? 0;
+          const chipsHtml = (d.skills || []).map((s) => {
+            const isActive = state.filters.domain === d.id && state.filters.subskill === s.id;
+            return `<button type="button" class="skill-chip${isActive ? ' active' : ''}" data-section="${escapeHtml(d.section)}" data-domain="${escapeHtml(d.id)}" data-subskill="${escapeHtml(s.id)}"${s.total === 0 ? ' disabled' : ''}>${escapeHtml(s.short)} · ${s.total}</button>`;
+          }).join('');
+          return `
+            <div class="mastery-card">
+              <div class="mastery-head">
+                <div>
+                  <div class="mastery-title">${escapeHtml(d.id)}</div>
+                  ${subText ? `<div class="mastery-sub">${escapeHtml(subText)}</div>` : ''}
+                </div>
+                <button type="button" class="mastery-drill-btn" data-section="${escapeHtml(d.section)}" data-domain="${escapeHtml(d.id)}"${d.total === 0 ? ' disabled' : ''}>⚡ Luyện</button>
+              </div>
+              <div class="mastery-progress-row">
+                <span>${d.total} câu</span>
+                <span>${escapeHtml(accText)}</span>
+              </div>
+              <div class="mastery-bar-track"><div class="mastery-bar-fill" style="width:${pct}%"></div></div>
+              <div class="skill-chips">${chipsHtml}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
 function renderBank() {
+  renderDomainMasteryGrid();
   const all = state.questions;
   const verbalCount = all.filter((q) => q.section === 'verbal').length;
   const mathCount = all.filter((q) => q.section === 'math').length;
@@ -391,7 +507,9 @@ function renderBank() {
   $('btn-practice-wrong').textContent = `Ôn câu làm sai (${wrongCount})`;
 
   const listEl = $('bank-list');
+  const loadMoreWrap = $('bank-load-more');
   if (filtered.length === 0) {
+    loadMoreWrap?.classList.add('hidden');
     listEl.innerHTML = `
       <div class="card empty-state">
         <h3>Chưa có câu hỏi nào khớp bộ lọc</h3>
@@ -400,10 +518,23 @@ function renderBank() {
     return;
   }
 
-  listEl.innerHTML = filtered.map((q) => {
+  const visible = filtered.slice(0, state.bankVisibleLimit);
+  if (loadMoreWrap) {
+    if (filtered.length > visible.length) {
+      $('btn-load-more').textContent = `+ Xem thêm (${filtered.length - visible.length} câu còn lại)`;
+      loadMoreWrap.classList.remove('hidden');
+    } else {
+      loadMoreWrap.classList.add('hidden');
+    }
+  }
+
+  listEl.innerHTML = visible.map((q) => {
     const secTag = q.section === 'math'
       ? '<span class="tag tag-math">Math</span>'
       : '<span class="tag tag-verbal">Verbal</span>';
+    const subskillTag = q.subskill
+      ? `<span class="tag tag-type">${escapeHtml(getSubskillShort(q.section, q.domain, q.subskill))}</span>`
+      : '';
     const statusTag = q.reviewStatus === 'needs_review'
       ? '<span class="tag tag-warn">⚠ Cần kiểm tra</span>'
       : '<span class="tag tag-ok">✓ Đã duyệt</span>';
@@ -419,6 +550,7 @@ function renderBank() {
           <div class="q-tags">
             ${secTag}
             <span class="tag tag-domain">${escapeHtml(q.domain)}</span>
+            ${subskillTag}
             <span class="tag tag-type">${q.type === 'spr' ? 'Điền ô (SPR)' : 'Trắc nghiệm'}</span>
             ${statusTag}
             ${wrongTag}
@@ -620,6 +752,7 @@ function startPracticeSession(items) {
     flagged: new Set(),
     checked: new Set(),
     recorded: new Set(),
+    highlights: {},
     submitted: false,
     strikeMode: false,
     timerSec: 0,
@@ -666,10 +799,13 @@ function renderPracticeQuestion() {
   const elimSet = p.eliminated[q.id] || new Set();
 
   $('bb-section-title').textContent = q.section === 'math' ? 'Math' : 'Reading and Writing';
-  $('bb-domain-chip').textContent = q.subskill ? `${q.domain} · ${q.subskill}` : q.domain;
+  $('bb-domain-chip').textContent = q.subskill ? `${q.domain} · ${getSubskillShort(q.section, q.domain, q.subskill)}` : q.domain;
   $('bb-q-num').textContent = String(p.idx + 1);
   $('bb-deck-label').textContent = `${q.deckName}${q.number ? ` · Câu #${q.number}` : ''}`;
   $('bb-nav-pos').textContent = `${p.idx + 1} / ${p.items.length}`;
+  $('bb-progress-fill').style.width = `${Math.round(((p.idx + 1) / p.items.length) * 100)}%`;
+  $('bb-ref-btn')?.classList.toggle('hidden', q.section !== 'math');
+  $('hl-toolbar')?.classList.add('hidden');
   updateTimerDisplay();
 
   // Flag & Strike & Review badge
@@ -694,7 +830,7 @@ function renderPracticeQuestion() {
   } else {
     $('bb-figure-wrap').classList.add('hidden');
   }
-  $('bb-passage').innerHTML = escapeHtml(q.passage);
+  $('bb-passage').innerHTML = p.highlights?.[q.id] || formatPassageHtml(q.passage);
   $('bb-stem').innerHTML = escapeHtml(q.stem);
 
   // Choices vs SPR
@@ -884,6 +1020,11 @@ function openEditModal(id) {
   $('edit-section').value = q.section;
   populateDomainSelect($('edit-domain'), q.section, false);
   $('edit-domain').value = q.domain;
+  $('edit-subskill').value = '';
+  populateSubskillSelect($('edit-subskill'), q.section, q.domain, false);
+  if (q.subskill && [...$('edit-subskill').options].some((o) => o.value === q.subskill)) {
+    $('edit-subskill').value = q.subskill;
+  }
   $('edit-type').value = q.type;
   $('edit-correct').value = q.correctAnswer || '';
   $('edit-passage').value = q.passage || '';
@@ -912,6 +1053,7 @@ async function saveEditModal() {
     ...q,
     section: $('edit-section').value,
     domain: $('edit-domain').value,
+    subskill: $('edit-subskill').value,
     type,
     correctAnswer: $('edit-correct').value,
     passage: $('edit-passage').value,
@@ -1118,6 +1260,174 @@ function initSettings() {
   });
 }
 
+function initSplitPane() {
+  const body = $('bb-body');
+  const splitter = $('bb-splitter');
+  if (!body || !splitter) return;
+
+  const applyRatio = (raw, persist = false) => {
+    const r = clampSplitRatio(raw);
+    body.style.setProperty('--split-left', `${Math.round(r * 1000) / 10}%`);
+    if (persist) {
+      try { localStorage.setItem(SPLIT_STORAGE_KEY, String(r)); } catch {}
+    }
+    return r;
+  };
+
+  let currentRatio = 0.5;
+  try {
+    currentRatio = applyRatio(localStorage.getItem(SPLIT_STORAGE_KEY), false);
+  } catch {
+    currentRatio = applyRatio(0.5, false);
+  }
+
+  splitter.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { splitter.setPointerCapture(e.pointerId); } catch {}
+
+    const onMove = (ev) => {
+      const rect = body.getBoundingClientRect();
+      if (rect.width > 0) {
+        currentRatio = applyRatio((ev.clientX - rect.left) / rect.width, false);
+      }
+    };
+    const onUp = (ev) => {
+      try { splitter.releasePointerCapture(ev.pointerId); } catch {}
+      splitter.removeEventListener('pointermove', onMove);
+      splitter.removeEventListener('pointerup', onUp);
+      splitter.removeEventListener('pointercancel', onUp);
+      applyRatio(currentRatio, true);
+    };
+    splitter.addEventListener('pointermove', onMove);
+    splitter.addEventListener('pointerup', onUp);
+    splitter.addEventListener('pointercancel', onUp);
+  });
+
+  splitter.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      e.stopPropagation();
+      currentRatio = applyRatio(currentRatio - 0.05, true);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      currentRatio = applyRatio(currentRatio + 0.05, true);
+    }
+  });
+}
+
+function initPassageHighlighter() {
+  const passage = $('bb-passage');
+  const toolbar = $('hl-toolbar');
+  if (!passage || !toolbar) return;
+
+  const isInsideKatex = (node) => {
+    const el = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+    return Boolean(el?.closest('.katex'));
+  };
+
+  const selectionIsSafeInPassage = (sel) => {
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+    const range = sel.getRangeAt(0);
+    if (!passage.contains(range.startContainer) || !passage.contains(range.endContainer)) return false;
+    if (isInsideKatex(range.startContainer) || isInsideKatex(range.endContainer)) return false;
+    if (range.cloneContents().querySelector('.katex')) return false;
+    return true;
+  };
+
+  const showToolbarForSelection = () => {
+    const sel = window.getSelection();
+    if (!selectionIsSafeInPassage(sel)) {
+      toolbar.classList.add('hidden');
+      return;
+    }
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      toolbar.classList.add('hidden');
+      return;
+    }
+    toolbar.classList.remove('hidden');
+    const w = toolbar.offsetWidth || 260;
+    const h = toolbar.offsetHeight || 52;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - w - 8));
+    const top = rect.top >= h + 16 ? rect.top - h - 8 : Math.min(window.innerHeight - h - 8, Math.max(8, rect.bottom + 8));
+    toolbar.style.left = `${Math.round(left)}px`;
+    toolbar.style.top = `${Math.round(top)}px`;
+  };
+
+  passage.addEventListener('mouseup', showToolbarForSelection);
+  passage.addEventListener('touchend', () => setTimeout(showToolbarForSelection, 15));
+
+  // Keep text selection alive when clicking toolbar buttons
+  toolbar.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('[data-hl]')) e.preventDefault();
+  });
+
+  toolbar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hl]');
+    if (!btn) return;
+    const mode = btn.dataset.hl;
+    const p = state.practice;
+    const q = p?.items?.[p.idx];
+
+    if (mode === 'clear') {
+      passage.querySelectorAll('mark').forEach((mark) => {
+        const parent = mark.parentNode;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+      });
+      passage.normalize();
+      if (p && q) delete p.highlights[q.id];
+      toolbar.classList.add('hidden');
+      return;
+    }
+
+    const sel = window.getSelection();
+    if (!selectionIsSafeInPassage(sel)) {
+      toolbar.classList.add('hidden');
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const root = range.commonAncestorContainer;
+    const textNodes = [];
+    if (root.nodeType === Node.TEXT_NODE) {
+      if (!isInsideKatex(root) && root.nodeValue.trim()) textNodes.push(root);
+    } else {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (range.intersectsNode(node) && !isInsideKatex(node) && node.nodeValue.trim()) {
+          textNodes.push(node);
+        }
+      }
+    }
+
+    for (const textNode of textNodes) {
+      const startOff = textNode === range.startContainer ? range.startOffset : 0;
+      const endOff = textNode === range.endContainer ? range.endOffset : textNode.nodeValue.length;
+      if (endOff <= startOff || !textNode.nodeValue.slice(startOff, endOff).trim()) continue;
+      let target = textNode;
+      if (endOff < target.nodeValue.length) target.splitText(endOff);
+      if (startOff > 0) target = target.splitText(startOff);
+      const mark = document.createElement('mark');
+      mark.className = `hl-${mode}`;
+      target.parentNode.insertBefore(mark, target);
+      mark.appendChild(target);
+    }
+
+    if (p && q) p.highlights[q.id] = passage.innerHTML;
+    sel.removeAllRanges();
+    toolbar.classList.add('hidden');
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (toolbar.classList.contains('hidden')) return;
+    if (!passage.contains(e.target) && !toolbar.contains(e.target)) {
+      toolbar.classList.add('hidden');
+    }
+  });
+}
+
 // --- Bind Events & Bootstrap ---
 async function init() {
   // Register PWA Service Worker
@@ -1125,16 +1435,48 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  // Initialize Theme
+  const savedTheme = (() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const colorSchemeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const initialTheme = (savedTheme === 'light' || savedTheme === 'dark')
+    ? savedTheme
+    : (colorSchemeMedia?.matches ? 'dark' : 'light');
+  applyTheme(initialTheme, false);
+
+  colorSchemeMedia?.addEventListener('change', (e) => {
+    try {
+      if (!localStorage.getItem(THEME_STORAGE_KEY)) {
+        applyTheme(e.matches ? 'dark' : 'light', false);
+      }
+    } catch {
+      // Ignore storage read failure
+    }
+  });
+
+  $('btn-theme-toggle')?.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+  });
+
   state.questions = await getAllQuestions();
   populateDomainSelect($('filter-domain'), 'all', true);
+  populateSubskillSelect($('filter-subskill'), 'all', 'all', true);
   initSettings();
+  initSplitPane();
+  initPassageHighlighter();
   renderBank();
   if (isSyncConfigured()) {
     syncWithCloud(true).catch(() => {});
   }
 
-  // Nav tabs & data-goto links
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  // Nav tabs, mobile bottom tabbar & data-goto links
+  document.querySelectorAll('.nav-btn, .mobile-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
   document.addEventListener('click', (e) => {
@@ -1143,6 +1485,34 @@ async function init() {
   });
 
   // Bank filter events
+  $('domain-mastery-grid').addEventListener('click', (e) => {
+    const drillBtn = e.target.closest('.mastery-drill-btn');
+    if (drillBtn) {
+      const { section, domain } = drillBtn.dataset;
+      startPracticeSession(filterQuestions(state.questions, { section, domain }));
+      return;
+    }
+    const chip = e.target.closest('.skill-chip');
+    if (chip) {
+      const sec = chip.dataset.section;
+      const dom = chip.dataset.domain;
+      const skillId = chip.dataset.subskill;
+      const isAlreadyActive = state.filters.domain === dom && state.filters.subskill === skillId;
+      state.filters.section = sec;
+      state.filters.domain = dom;
+      state.filters.subskill = isAlreadyActive ? 'all' : skillId;
+      document.querySelectorAll('#section-pills .pill').forEach((p) => {
+        p.classList.toggle('active', p.dataset.section === state.filters.section);
+      });
+      populateDomainSelect($('filter-domain'), state.filters.section, true);
+      $('filter-domain').value = state.filters.domain;
+      populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
+      $('filter-subskill').value = state.filters.subskill;
+      state.bankVisibleLimit = 30;
+      renderBank();
+    }
+  });
+
   $('section-pills').addEventListener('click', (e) => {
     const pill = e.target.closest('.pill');
     if (!pill) return;
@@ -1151,13 +1521,40 @@ async function init() {
     state.filters.section = pill.dataset.section;
     populateDomainSelect($('filter-domain'), state.filters.section, true);
     state.filters.domain = $('filter-domain').value;
+    populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
+    state.filters.subskill = $('filter-subskill').value;
+    state.bankVisibleLimit = 30;
     renderBank();
   });
-  $('filter-domain').addEventListener('change', (e) => { state.filters.domain = e.target.value; renderBank(); });
-  $('filter-type').addEventListener('change', (e) => { state.filters.type = e.target.value; renderBank(); });
-  $('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; renderBank(); });
-  $('filter-deck').addEventListener('change', (e) => { state.filters.deckId = e.target.value; renderBank(); });
-  $('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderBank(); });
+  $('filter-domain').addEventListener('change', (e) => {
+    state.filters.domain = e.target.value;
+    populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
+    state.filters.subskill = $('filter-subskill').value;
+    state.bankVisibleLimit = 30;
+    renderBank();
+  });
+  $('filter-subskill').addEventListener('change', (e) => { state.filters.subskill = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
+  $('filter-type').addEventListener('change', (e) => { state.filters.type = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
+  $('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
+  $('filter-deck').addEventListener('change', (e) => { state.filters.deckId = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
+  let searchDebounceTimer = null;
+  $('filter-search').addEventListener('input', (e) => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      state.filters.search = e.target.value;
+      state.bankVisibleLimit = 30;
+      renderBank();
+    }, 150);
+  });
+  $('btn-load-more').addEventListener('click', () => {
+    state.bankVisibleLimit += 30;
+    renderBank();
+  });
+  $('btn-toggle-filters').addEventListener('click', () => {
+    const drawer = $('filter-drawer');
+    const isOpen = drawer.classList.toggle('open');
+    $('btn-toggle-filters').setAttribute('aria-expanded', String(isOpen));
+  });
 
   $('mode-pills').addEventListener('click', (e) => {
     const btn = e.target.closest('.mode-pill');
@@ -1317,6 +1714,7 @@ async function init() {
   document.addEventListener('keydown', (e) => {
     if (!state.practice || !$('view-practice').classList.contains('active')) return;
     if (!$('edit-modal').classList.contains('hidden')) return;
+    if (!$('ref-modal')?.classList.contains('hidden')) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const p = state.practice;
@@ -1390,8 +1788,25 @@ async function init() {
   });
   $('lightbox-close').addEventListener('click', () => $('img-lightbox').classList.add('hidden'));
 
+  // Math Reference Sheet modal
+  const closeRefModal = () => $('ref-modal')?.classList.add('hidden');
+  $('bb-ref-btn')?.addEventListener('click', () => {
+    const modal = $('ref-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    renderMath(modal);
+  });
+  $('ref-modal-close')?.addEventListener('click', closeRefModal);
+  $('ref-modal-backdrop')?.addEventListener('click', closeRefModal);
+
   // Edit modal events
-  $('edit-section').addEventListener('change', (e) => populateDomainSelect($('edit-domain'), e.target.value, false));
+  $('edit-section').addEventListener('change', (e) => {
+    populateDomainSelect($('edit-domain'), e.target.value, false);
+    populateSubskillSelect($('edit-subskill'), e.target.value, $('edit-domain').value, false);
+  });
+  $('edit-domain').addEventListener('change', (e) => {
+    populateSubskillSelect($('edit-subskill'), $('edit-section').value, e.target.value, false);
+  });
   $('edit-type').addEventListener('change', (e) => $('edit-choices-wrap').classList.toggle('hidden', e.target.value !== 'mcq'));
   $('edit-modal-close').addEventListener('click', closeEditModal);
   $('edit-modal-backdrop').addEventListener('click', closeEditModal);

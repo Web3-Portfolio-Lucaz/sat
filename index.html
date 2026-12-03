@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1a3b7c" />
+  <meta name="theme-color" id="meta-theme-color" content="#f5f6fa" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>SAT Bluebook Self-Study</title>
@@ -13,6 +13,19 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('sat_prep_theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0d12' : '#f5f6fa');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -28,6 +41,11 @@
       <button class="nav-btn" data-view="practice">Làm bài</button>
       <button class="nav-btn" data-view="settings">Cài đặt</button>
     </nav>
+    <button class="theme-toggle-btn" id="btn-theme-toggle" type="button" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện Sáng/Tối">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+    </button>
   </header>
 
   <main class="app-main">
@@ -42,36 +60,46 @@
           <button class="pill" data-section="math">Math</button>
         </div>
 
-        <div class="filter-grid">
-          <label class="field">
-            <span>Dạng câu hỏi (Chuyên mục)</span>
-            <select id="filter-domain"><option value="all">Tất cả chuyên mục</option></select>
-          </label>
-          <label class="field">
-            <span>Loại câu</span>
-            <select id="filter-type">
-              <option value="all">Tất cả (MCQ + SPR)</option>
-              <option value="mcq">Trắc nghiệm (A/B/C/D)</option>
-              <option value="spr">Tự luận điền ô (SPR)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Trạng thái</span>
-            <select id="filter-status">
-              <option value="all">Tất cả</option>
-              <option value="verified">Đã duyệt (AI OK)</option>
-              <option value="needs_review">Cần kiểm tra</option>
-              <option value="wrong">Đã làm sai</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Bộ đề (PDF)</span>
-            <select id="filter-deck"><option value="all">Tất cả bộ đề</option></select>
-          </label>
-          <label class="field field-search">
-            <span>Tìm kiếm</span>
-            <input type="search" id="filter-search" placeholder="Từ khóa, số câu, kỹ năng..." />
-          </label>
+        <div id="domain-mastery-grid" class="domain-mastery-grid"></div>
+
+        <div class="filter-toggle-row"><button type="button" class="btn btn-outline btn-sm" id="btn-toggle-filters" aria-expanded="false">Bộ lọc nâng cao</button></div>
+
+        <div id="filter-drawer" class="filter-drawer">
+          <div class="filter-grid">
+            <label class="field">
+              <span>Dạng câu hỏi (Chuyên mục)</span>
+              <select id="filter-domain"><option value="all">Tất cả chuyên mục</option></select>
+            </label>
+            <label class="field">
+              <span>Dạng bài (Skill)</span>
+              <select id="filter-subskill"><option value="all">Tất cả dạng bài</option></select>
+            </label>
+            <label class="field">
+              <span>Loại câu</span>
+              <select id="filter-type">
+                <option value="all">Tất cả (MCQ + SPR)</option>
+                <option value="mcq">Trắc nghiệm (A/B/C/D)</option>
+                <option value="spr">Tự luận điền ô (SPR)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Trạng thái</span>
+              <select id="filter-status">
+                <option value="all">Tất cả</option>
+                <option value="verified">Đã duyệt (AI OK)</option>
+                <option value="needs_review">Cần kiểm tra</option>
+                <option value="wrong">Đã làm sai</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Bộ đề (PDF)</span>
+              <select id="filter-deck"><option value="all">Tất cả bộ đề</option></select>
+            </label>
+            <label class="field field-search">
+              <span>Tìm kiếm</span>
+              <input type="search" id="filter-search" placeholder="Từ khóa, số câu, kỹ năng..." />
+            </label>
+          </div>
         </div>
 
         <div class="mode-bar">
@@ -96,6 +124,7 @@
       </div>
 
       <div id="bank-list" class="question-list"></div>
+      <div id="bank-load-more" class="load-more-wrap hidden"><button type="button" class="btn btn-outline" id="btn-load-more"></button></div>
     </section>
 
     <!-- VIEW 2: IMPORT PDF -->
@@ -173,6 +202,7 @@
             <button class="btn-mini" id="bb-toggle-timer">Ẩn giờ</button>
           </div>
           <div class="bb-header-right">
+            <button type="button" class="btn-mini hidden" id="bb-ref-btn" title="Bảng công thức SAT Math">📐 Công thức</button>
             <select id="bb-mode-select" class="bb-mode-select" aria-label="Chế độ làm bài">
               <option value="instant">⚡ Ấn biết ngay</option>
               <option value="study">📖 Tự học</option>
@@ -181,6 +211,7 @@
             <button class="btn btn-primary btn-sm" id="bb-submit-btn">Nộp bài</button>
           </div>
         </div>
+        <div class="bb-progress-track"><div class="bb-progress-fill" id="bb-progress-fill"></div></div>
 
         <!-- Bluebook Body (Split Pane) -->
         <div class="bb-body" id="bb-body">
@@ -190,6 +221,7 @@
             </div>
             <div id="bb-passage" class="bb-passage"></div>
           </div>
+          <div class="bb-splitter" id="bb-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Kéo để chỉnh tỉ lệ khung"></div>
 
           <div class="bb-pane bb-right">
             <div class="bb-q-toolbar">
@@ -372,6 +404,10 @@
             <select id="edit-domain"></select>
           </label>
           <label class="field">
+            <span>Dạng bài (Skill)</span>
+            <select id="edit-subskill"></select>
+          </label>
+          <label class="field">
             <span>Loại câu</span>
             <select id="edit-type">
               <option value="mcq">Trắc nghiệm (MCQ)</option>
@@ -414,6 +450,88 @@
     <div class="modal-backdrop" id="lightbox-close"></div>
     <img id="lightbox-img" class="lightbox-img" alt="Phóng to hình" />
   </div>
+
+  <!-- MATH REFERENCE SHEET MODAL -->
+  <div id="ref-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ref-modal-title">
+    <div class="modal-backdrop" id="ref-modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="ref-modal-title">Bảng công thức SAT Math (Reference Sheet)</h3>
+        <button type="button" class="btn-mini" id="ref-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ref-grid">
+          <div class="ref-card">
+            <h4>Hình tròn &amp; Góc</h4>
+            <div>$A = \pi r^2$</div>
+            <div>$C = 2\pi r$</div>
+            <div>$360^\circ = 2\pi\text{ rad}$</div>
+          </div>
+          <div class="ref-card">
+            <h4>Hình chữ nhật &amp; Tam giác</h4>
+            <div>$A = \ell w$</div>
+            <div>$A = \frac{1}{2}bh$</div>
+            <div>Tổng 3 góc tam giác $= 180^\circ$</div>
+          </div>
+          <div class="ref-card">
+            <h4>Tam giác vuông &amp; Đặc biệt</h4>
+            <div>$c^2 = a^2 + b^2$</div>
+            <div>$30^\circ\text{–}60^\circ\text{–}90^\circ$: $x,\; x\sqrt{3},\; 2x$</div>
+            <div>$45^\circ\text{–}45^\circ\text{–}90^\circ$: $s,\; s,\; s\sqrt{2}$</div>
+          </div>
+          <div class="ref-card">
+            <h4>Thể tích hình khối</h4>
+            <div>Hộp: $V = \ell wh$</div>
+            <div>Trụ: $V = \pi r^2 h$</div>
+            <div>Cầu: $V = \frac{4}{3}\pi r^3$</div>
+            <div>Nón: $V = \frac{1}{3}\pi r^2 h$</div>
+            <div>Chóp: $V = \frac{1}{3}\ell wh$</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASSAGE HIGHLIGHT TOOLBAR -->
+  <div id="hl-toolbar" class="hl-toolbar hidden" role="toolbar" aria-label="Bôi màu đoạn văn">
+    <button type="button" class="hl-btn hl-swatch-yellow" data-hl="yellow">Vàng</button>
+    <button type="button" class="hl-btn hl-swatch-blue" data-hl="blue">Xanh</button>
+    <button type="button" class="hl-btn hl-swatch-pink" data-hl="pink">Hồng</button>
+    <button type="button" class="hl-btn" data-hl="clear">Xóa</button>
+  </div>
+
+  <nav class="mobile-tabbar" id="mobile-tabbar" aria-label="Điều hướng di động">
+    <button class="mobile-tab-btn active" type="button" data-view="bank">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </svg>
+      <span>Ngân hàng</span>
+    </button>
+    <button class="mobile-tab-btn" type="button" data-view="import">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="12" y1="18" x2="12" y2="12"></line>
+        <polyline points="9 15 12 12 15 15"></polyline>
+      </svg>
+      <span>Nhập PDF</span>
+    </button>
+    <button class="mobile-tab-btn" type="button" data-view="practice">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20h9"></path>
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+      </svg>
+      <span>Làm bài</span>
+    </button>
+    <button class="mobile-tab-btn" type="button" data-view="settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>Cài đặt</span>
+    </button>
+  </nav>
 
   <div id="toast" class="toast hidden"></div>
 

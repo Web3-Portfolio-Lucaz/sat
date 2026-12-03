@@ -2,16 +2,85 @@
 
 export const SAT_TAXONOMY = {
   verbal: [
-    { id: 'Craft and Structure', label: 'Craft & Structure (Từ vựng, cấu trúc, liên kết)' },
-    { id: 'Information and Ideas', label: 'Information & Ideas (Ý chính, suy luận, bằng chứng)' },
-    { id: 'Standard English Conventions', label: 'Standard English Conventions (Ngữ pháp, dấu câu)' },
-    { id: 'Expression of Ideas', label: 'Expression of Ideas (Chuyển ý, tổng hợp ghi chú)' }
+    {
+      id: 'Craft and Structure',
+      label: 'Craft & Structure (Từ vựng, cấu trúc, liên kết)',
+      skills: [
+        { id: 'Words in Context', short: 'WIC', aliases: ['wic', 'vocab', 'vocabulary', 'words in context'] },
+        { id: 'Text Structure and Purpose', short: 'Structure & Purpose', aliases: ['tsp', 'structure', 'purpose', 'function'] },
+        { id: 'Cross-Text Connections', short: 'Cross-Text', aliases: ['cross-text', 'cross text', 'two texts', 'paired'] }
+      ]
+    },
+    {
+      id: 'Information and Ideas',
+      label: 'Information & Ideas (Ý chính, suy luận, bằng chứng)',
+      skills: [
+        { id: 'Central Ideas and Details', short: 'Central Ideas', aliases: ['cid', 'main idea', 'central idea', 'detail'] },
+        { id: 'Command of Evidence', short: 'Evidence', aliases: ['coe', 'evidence', 'textual', 'quantitative', 'graph', 'table'] },
+        { id: 'Inferences', short: 'Inferences', aliases: ['inf', 'inference', 'logically completes'] }
+      ]
+    },
+    {
+      id: 'Standard English Conventions',
+      label: 'Standard English Conventions (Ngữ pháp, dấu câu)',
+      skills: [
+        { id: 'Boundaries', short: 'Boundaries', aliases: ['bnd', 'punctuation', 'clause', 'comma', 'semicolon', 'colon'] },
+        { id: 'Form, Structure, and Sense', short: 'Form & Sense', aliases: ['fss', 'verb', 'pronoun', 'modifier', 'possessive', 'tense', 'agreement'] }
+      ]
+    },
+    {
+      id: 'Expression of Ideas',
+      label: 'Expression of Ideas (Chuyển ý, tổng hợp ghi chú)',
+      skills: [
+        { id: 'Rhetorical Synthesis', short: 'Synthesis', aliases: ['syn', 'synthesis', 'notes', 'student notes'] },
+        { id: 'Transitions', short: 'Transitions', aliases: ['trn', 'transition', 'logical transition'] }
+      ]
+    }
   ],
   math: [
-    { id: 'Algebra', label: 'Algebra (Đại số bậc 1, hệ PT, hàm tuyến tính)' },
-    { id: 'Advanced Math', label: 'Advanced Math (Bậc 2, đa thức, hàm mũ, phi tuyến)' },
-    { id: 'Problem-Solving and Data Analysis', label: 'Problem-Solving & Data Analysis (Tỉ lệ, xác suất, thống kê)' },
-    { id: 'Geometry and Trigonometry', label: 'Geometry & Trigonometry (Hình học, đường tròn, lượng giác)' }
+    {
+      id: 'Algebra',
+      label: 'Algebra (Đại số bậc 1, hệ PT, hàm tuyến tính)',
+      skills: [
+        { id: 'Linear equations in one variable', short: 'Linear Eq (1V)', aliases: ['linear equations', 'one variable'] },
+        { id: 'Linear functions', short: 'Linear Func', aliases: ['linear function', 'slope', 'intercept'] },
+        { id: 'Linear equations in two variables', short: 'Linear Eq (2V)', aliases: ['two variables'] },
+        { id: 'Systems of two linear equations', short: 'Systems', aliases: ['system', 'systems'] },
+        { id: 'Linear inequalities', short: 'Inequalities', aliases: ['inequalit'] }
+      ]
+    },
+    {
+      id: 'Advanced Math',
+      label: 'Advanced Math (Bậc 2, đa thức, hàm mũ, phi tuyến)',
+      skills: [
+        { id: 'Nonlinear functions', short: 'Nonlinear Func', aliases: ['quadratic function', 'exponential', 'parabola', 'vertex'] },
+        { id: 'Nonlinear equations and systems', short: 'Nonlinear Eq', aliases: ['quadratic', 'polynomial', 'isolating', 'radical', 'rational'] },
+        { id: 'Equivalent expressions', short: 'Equiv Expr', aliases: ['equivalent', 'factor', 'simplify', 'expand'] }
+      ]
+    },
+    {
+      id: 'Problem-Solving and Data Analysis',
+      label: 'Problem-Solving & Data Analysis (Tỉ lệ, xác suất, thống kê)',
+      skills: [
+        { id: 'Ratios, rates, proportional relationships, and units', short: 'Ratios & Units', aliases: ['ratio', 'rate', 'unit', 'conversion', 'proportion', 'scaling'] },
+        { id: 'Percentages', short: 'Percentages', aliases: ['percent'] },
+        { id: 'One-variable data: Distributions and measures', short: '1V Data', aliases: ['mean', 'median', 'standard deviation', 'distribution', 'box plot', 'histogram'] },
+        { id: 'Two-variable data: Models and scatterplots', short: '2V Data', aliases: ['scatterplot', 'line of best fit', 'two-variable'] },
+        { id: 'Probability and conditional probability', short: 'Probability', aliases: ['probabilit', 'two-way table'] },
+        { id: 'Inference from sample statistics', short: 'Sample Inference', aliases: ['margin of error', 'sample', 'population'] },
+        { id: 'Evaluating statistical claims', short: 'Stat Claims', aliases: ['experiment', 'observational', 'random', 'bias', 'claim'] }
+      ]
+    },
+    {
+      id: 'Geometry and Trigonometry',
+      label: 'Geometry & Trigonometry (Hình học, đường tròn, lượng giác)',
+      skills: [
+        { id: 'Area and volume', short: 'Area & Vol', aliases: ['area', 'volume', 'cone', 'cylinder', 'sphere', 'prism', '3d', 'solid'] },
+        { id: 'Lines, angles, and triangles', short: 'Lines & Tri', aliases: ['angle', 'parallel', 'similar', 'congruent', 'triangle'] },
+        { id: 'Right triangles and trigonometry', short: 'Trig', aliases: ['trig', 'sin', 'cos', 'tan', 'pythagorean', 'radian'] },
+        { id: 'Circles', short: 'Circles', aliases: ['circle', 'tangent', 'arc', 'sector', 'chord'] }
+      ]
+    }
   ]
 };
 
@@ -140,6 +209,53 @@ export function normalizeDomain(section, rawDomain) {
   return partial ? partial.id : list[0].id;
 }
 
+export function getSkillsForDomain(section, domainId) {
+  const sec = section === 'math' ? 'math' : 'verbal';
+  const lower = String(domainId || '').toLowerCase();
+  return SAT_TAXONOMY[sec].find((d) => d.id.toLowerCase() === lower)?.skills || [];
+}
+
+export function normalizeSubskill(section, domainId, rawSubskill) {
+  const trimmed = String(rawSubskill || '').trim();
+  const skills = getSkillsForDomain(section, domainId);
+  if (!skills.length) return trimmed;
+  if (!trimmed) return '';
+
+  const lower = trimmed.toLowerCase();
+  const exactId = skills.find((s) => s.id.toLowerCase() === lower);
+  if (exactId) return exactId.id;
+
+  const exactShort = skills.find((s) => s.short.toLowerCase() === lower);
+  if (exactShort) return exactShort.id;
+
+  const exactAlias = skills.find((s) => (s.aliases || []).some((a) => a.toLowerCase() === lower));
+  if (exactAlias) return exactAlias.id;
+
+  // Check longest/most-specific alias first; defer broad 'linear equations' so 'two variables'/'system' win
+  const candidates = [];
+  for (const s of skills) {
+    for (const alias of s.aliases || []) {
+      const a = alias.toLowerCase();
+      if (lower.includes(a)) candidates.push({ id: s.id, alias: a });
+    }
+  }
+  candidates.sort((a, b) => {
+    const aGeneric = a.alias === 'linear equations' ? 1 : 0;
+    const bGeneric = b.alias === 'linear equations' ? 1 : 0;
+    if (aGeneric !== bGeneric) return aGeneric - bGeneric;
+    return b.alias.length - a.alias.length;
+  });
+  return candidates[0]?.id || trimmed;
+}
+
+export function getSubskillShort(section, domainId, subskillId) {
+  if (!subskillId) return '';
+  const skills = getSkillsForDomain(section, domainId);
+  const lower = String(subskillId).trim().toLowerCase();
+  const found = skills.find((s) => s.id.toLowerCase() === lower || s.short.toLowerCase() === lower);
+  return found ? found.short : String(subskillId);
+}
+
 export function hasUnbalancedLatex(text) {
   if (!text) return false;
   // Ignore escaped \$
@@ -202,6 +318,9 @@ export function normalizeQuestion(raw, meta = {}) {
           })
     : null;
 
+  const domain = normalizeDomain(section, raw.domain);
+  const subskill = normalizeSubskill(section, domain, raw.subskill);
+
   const q = {
     id: raw.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     deckId: raw.deckId || meta.deckId || 'default',
@@ -209,8 +328,8 @@ export function normalizeQuestion(raw, meta = {}) {
     number: raw.number != null ? String(raw.number).trim() : '',
     page: raw.page ?? meta.page ?? null,
     section,
-    domain: normalizeDomain(section, raw.domain),
-    subskill: String(raw.subskill || '').trim(),
+    domain,
+    subskill,
     type,
     passage: String(raw.passage || '').trim(),
     stem: String(raw.stem || raw.question || '').trim(),
@@ -245,6 +364,7 @@ export function filterQuestions(questions, filters = {}) {
   return questions.filter((q) => {
     if (filters.section && filters.section !== 'all' && q.section !== filters.section) return false;
     if (filters.domain && filters.domain !== 'all' && q.domain !== filters.domain) return false;
+    if (filters.subskill && filters.subskill !== 'all' && q.subskill !== filters.subskill) return false;
     if (filters.type && filters.type !== 'all' && q.type !== filters.type) return false;
     if (filters.deckId && filters.deckId !== 'all' && q.deckId !== filters.deckId) return false;
     if (filters.status === 'needs_review' && q.reviewStatus !== 'needs_review') return false;
@@ -278,4 +398,59 @@ export function mergeImportedQuestions(existing, incoming) {
     map.set(q.id, q);
   }
   return { questions: Array.from(map.values()), added, updated };
+}
+
+export function computeDomainMastery(questions = []) {
+  const list = Array.isArray(questions) ? questions : [];
+  const buildSection = (section) =>
+    SAT_TAXONOMY[section].map((domainObj) => {
+      const domainQs = list.filter((q) => q.section === section && q.domain === domainObj.id);
+      let attempted = 0;
+      let correct = 0;
+      let wrong = 0;
+      for (const q of domainQs) {
+        const res = q.stats?.lastResult;
+        if (res === 'correct') {
+          attempted++;
+          correct++;
+        } else if (res === 'wrong') {
+          attempted++;
+          wrong++;
+        }
+      }
+      const skills = (domainObj.skills || []).map((skill) => {
+        let total = 0;
+        let skillWrong = 0;
+        for (const q of domainQs) {
+          if (q.subskill === skill.id) {
+            total++;
+            if (q.stats?.lastResult === 'wrong') skillWrong++;
+          }
+        }
+        return { id: skill.id, short: skill.short, total, wrong: skillWrong };
+      });
+      return {
+        id: domainObj.id,
+        label: domainObj.label,
+        section,
+        total: domainQs.length,
+        attempted,
+        correct,
+        wrong,
+        accuracy: attempted > 0 ? Math.round((correct / attempted) * 100) : null,
+        skills
+      };
+    });
+
+  return {
+    verbal: buildSection('verbal'),
+    math: buildSection('math')
+  };
+}
+
+export function clampSplitRatio(ratio) {
+  if (ratio == null || ratio === '' || typeof ratio === 'boolean') return 0.5;
+  const n = Number(ratio);
+  if (!Number.isFinite(n)) return 0.5;
+  return Math.min(0.7, Math.max(0.3, n));
 }
