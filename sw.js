@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-prep-v8';
+const CACHE_NAME = 'sat-prep-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -28,8 +28,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache Gemini API calls
-  if (url.hostname.includes('googleapis.com')) return;
+  // Never cache AI API calls
+  if (url.hostname.includes('googleapis.com') || url.hostname.includes('openrouter.ai')) return;
   if (event.request.method !== 'GET') return;
 
   // Network-first for same-origin app files so updates apply immediately; cache-first for immutable CDN libs

@@ -26,7 +26,10 @@
       filterQuestions,
       mergeImportedQuestions,
       computeDomainMastery,
-      clampSplitRatio
+      clampSplitRatio,
+      OPENROUTER_DEFAULT_MODEL,
+      OPENROUTER_FALLBACK_MODEL,
+      buildReviewFallbackChain
     } from './core.js';
     import { mergeCloudAndLocal } from './sync.js';
 
@@ -149,6 +152,31 @@
     assert('clampSplitRatio(0.1) -> 0.3', clampSplitRatio(0.1) === 0.3);
     assert('clampSplitRatio(0.95) -> 0.7', clampSplitRatio(0.95) === 0.7);
     assert('clampSplitRatio(NaN) -> 0.5', clampSplitRatio(NaN) === 0.5);
+
+    // 11. OpenRouter -> Gemma -> Gemini fallback chain
+    const chainFull = buildReviewFallbackChain({
+      openRouterKey: 'sk-or-test',
+      openRouterModel: OPENROUTER_DEFAULT_MODEL,
+      geminiKey: 'AIza-test',
+      geminiModel: 'gemini-flash-lite-latest'
+    });
+    assert('buildReviewFallbackChain full 3-step chain',
+      chainFull.length === 3 &&
+      chainFull[0].provider === 'openrouter' && chainFull[0].model === OPENROUTER_DEFAULT_MODEL &&
+      chainFull[1].provider === 'openrouter' && chainFull[1].model === OPENROUTER_FALLBACK_MODEL &&
+      chainFull[2].provider === 'gemini' && chainFull[2].model === 'gemini-flash-lite-latest');
+
+    const chainDedup = buildReviewFallbackChain({
+      openRouterKey: 'sk-or-test',
+      openRouterModel: OPENROUTER_FALLBACK_MODEL,
+      geminiKey: 'AIza-test'
+    });
+    assert('buildReviewFallbackChain deduplicates when fallback model is primary',
+      chainDedup.length === 2 && chainDedup[0].model === OPENROUTER_FALLBACK_MODEL && chainDedup[1].provider === 'gemini');
+
+    const chainGeminiOnly = buildReviewFallbackChain({ openRouterKey: '', geminiKey: 'AIza-test', geminiModel: 'gemini-flash-lite-latest' });
+    assert('buildReviewFallbackChain uses Gemini only when no OpenRouter key',
+      chainGeminiOnly.length === 1 && chainGeminiOnly[0].provider === 'gemini');
 
     const passed = results.filter((r) => r.ok).length;
     const out = document.getElementById('out');

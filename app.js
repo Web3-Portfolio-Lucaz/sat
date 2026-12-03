@@ -9,7 +9,8 @@ import {
   getSkillsForDomain,
   getSubskillShort,
   computeDomainMastery,
-  clampSplitRatio
+  clampSplitRatio,
+  OPENROUTER_DEFAULT_MODEL
 } from './core.js';
 import { getAllQuestions, saveQuestions, deleteQuestion, clearAllQuestions } from './db.js';
 import {
@@ -29,11 +30,15 @@ import {
   extractQuestionsBatch,
   aiSelfReviewQuestions,
   listAvailableModels,
-  testGeminiConnection
+  testGeminiConnection,
+  listOpenRouterModels,
+  testOpenRouterConnection
 } from './pdf-ai.js';
 
 const STORAGE_KEY_API = 'sat_prep_gemini_key';
 const STORAGE_KEY_MODEL = 'sat_prep_gemini_model';
+const STORAGE_KEY_OR_API = 'sat_prep_or_key';
+const STORAGE_KEY_OR_MODEL = 'sat_prep_or_model';
 const THEME_STORAGE_KEY = 'sat_prep_theme';
 const SPLIT_STORAGE_KEY = 'sat_prep_split';
 
@@ -189,6 +194,12 @@ function getModel() {
   const saved = localStorage.getItem(STORAGE_KEY_MODEL);
   if (!saved || saved === 'gemini-2.0-flash') return 'gemini-flash-lite-latest';
   return saved;
+}
+function getOpenRouterKey() {
+  return (localStorage.getItem(STORAGE_KEY_OR_API) || '').trim();
+}
+function getOpenRouterModel() {
+  return (localStorage.getItem(STORAGE_KEY_OR_MODEL) || '').trim() || OPENROUTER_DEFAULT_MODEL;
 }
 
 function updateImportKeyWarning() {
@@ -692,13 +703,19 @@ async function runImportPipeline() {
       return;
     }
 
-    // 3. AI Self-Review
+    // 3. AI Self-Review (Step 2: prioritizes OpenRouter with automatic fallback to gemma-4-31b-it:free -> Gemini)
     let finalQuestions = extracted;
     if ($('import-enable-review').checked && !signal.aborted) {
-      setImportProgress(80, 'AI đang tự kiểm duyệt độ chính xác & viết giải thích...');
+      const orKey = getOpenRouterKey();
+      const orModel = getOpenRouterModel();
+      setImportProgress(80, orKey
+        ? `Bước 2: Đang giải đề & kiểm duyệt bằng OpenRouter (${orModel})...`
+        : 'Bước 2: AI đang tự kiểm duyệt độ chính xác & viết giải thích...');
       finalQuestions = await aiSelfReviewQuestions({
         apiKey,
         model,
+        openRouterKey: orKey,
+        openRouterModel: orModel,
         questions: extracted,
         signal,
         onProgress: (msg) => {
@@ -1158,6 +1175,69 @@ function initSettings() {
     } catch (err) {
       setSettingsMsg(`✗ Lỗi kết nối: ${err.message}`, true);
       showToast('Kiểm tra API thất bại — xem chi tiết ở tab Cài đặt.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Kiểm tra & Tải model';
+    }
+  });
+
+  // OpenRouter API settings (Step 2: Solve, Self-Review & Vietnamese Explanations)
+  $('setting-or-key').value = getOpenRouterKey();
+  const orModelSelect = $('setting-or-model');
+  const currentOrModel = getOpenRouterModel();
+  if (![...orModelSelect.options].some((o) => o.value === currentOrModel)) {
+    const opt = document.createElement('option');
+    opt.value = currentOrModel;
+    opt.textContent = currentOrModel;
+    orModelSelect.prepend(opt);
+  }
+  orModelSelect.value = currentOrModel;
+
+  const setOrMsg = (text, isError = false) => {
+    const msg = $('or-saved-msg');
+    msg.textContent = text;
+    msg.style.color = isError ? 'var(--red)' : 'var(--green)';
+    msg.classList.remove('hidden');
+  };
+
+  $('btn-save-or').addEventListener('click', () => {
+    localStorage.setItem(STORAGE_KEY_OR_API, $('setting-or-key').value.trim());
+    localStorage.setItem(STORAGE_KEY_OR_MODEL, $('setting-or-model').value);
+    setOrMsg('Đã lưu cài đặt OpenRouter!');
+    showToast('Đã lưu cài đặt OpenRouter API.');
+  });
+
+  $('btn-test-or').addEventListener('click', async () => {
+    const orKey = $('setting-or-key').value.trim();
+    const btn = $('btn-test-or');
+    btn.disabled = true;
+    btn.textContent = 'Đang kiểm tra...';
+    try {
+      const models = await listOpenRouterModels(orKey);
+      const selectedBefore = orModelSelect.value;
+      if (models.length > 0) {
+        orModelSelect.innerHTML = models
+          .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}${m.isFree ? ' (Free)' : ''} — ${escapeHtml(m.label)}</option>`)
+          .join('');
+        orModelSelect.value = models.some((m) => m.id === selectedBefore)
+          ? selectedBefore
+          : models[0].id;
+      }
+
+      if (!orKey) {
+        setOrMsg(`Đã tải ${models.length} model OpenRouter. Dán OpenRouter API Key rồi bấm lại để kiểm tra kết nối.`, true);
+        return;
+      }
+
+      const activeOrModel = orModelSelect.value;
+      await testOpenRouterConnection({ apiKey: orKey, model: activeOrModel });
+      localStorage.setItem(STORAGE_KEY_OR_API, orKey);
+      localStorage.setItem(STORAGE_KEY_OR_MODEL, activeOrModel);
+      setOrMsg(`✓ Kết nối OpenRouter thành công với ${activeOrModel}! (Tải ${models.length} model)`);
+      showToast(`OpenRouter hoạt động tốt (${activeOrModel})!`);
+    } catch (err) {
+      setOrMsg(`✗ Lỗi kết nối OpenRouter: ${err.message}`, true);
+      showToast('Kiểm tra OpenRouter thất bại — xem chi tiết ở tab Cài đặt.');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Kiểm tra & Tải model';

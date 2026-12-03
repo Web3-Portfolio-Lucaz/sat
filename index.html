@@ -132,7 +132,7 @@
       <div class="card import-card">
         <h2>Tách câu hỏi SAT từ PDF ảnh</h2>
         <p class="muted">
-          Quy trình tự động: <strong>Render trang PDF → Gemini Vision tách &amp; phân loại Verbal/Math → Cắt hình vẽ → AI tự kiểm duyệt sai sót</strong>.
+          Quy trình 2 bước tự động: <strong>Bước 1: Gemini Vision OCR PDF ảnh &amp; cắt hình → Bước 2: OpenRouter (tự fallback về Gemini) giải đề, phân loại 29 dạng SAT, kiểm duyệt &amp; giải thích tiếng Việt</strong>.
         </p>
 
         <div id="import-key-warning" class="alert alert-warn hidden">
@@ -303,9 +303,9 @@
     <!-- VIEW 4: SETTINGS & SYNC -->
     <section id="view-settings" class="view">
       <div class="card settings-card">
-        <h2>Cài đặt Gemini API (Miễn phí)</h2>
+        <h2>1. Cài đặt Gemini API (Bước 1: OCR PDF ảnh &amp; Dự phòng)</h2>
         <p class="muted">
-          API Key chỉ lưu trong trình duyệt trên máy của bạn (<code>localStorage</code>), dùng để gọi trực tiếp Google Gemini Vision.
+          API Key chỉ lưu trong trình duyệt trên máy của bạn (<code>localStorage</code>), dùng cho <strong>Bước 1 (OCR PDF ảnh + cắt hình)</strong> và làm phương án dự phòng cuối cho Bước 2.
           Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
         </p>
 
@@ -330,6 +330,35 @@
             <button class="btn btn-outline" id="btn-test-api">Kiểm tra &amp; Tải model</button>
           </div>
           <div id="settings-saved-msg" class="saved-msg hidden"></div>
+        </div>
+      </div>
+
+      <div class="card settings-card">
+        <h2>2. Cài đặt OpenRouter API (Bước 2: Giải đề, Kiểm duyệt &amp; Giải thích)</h2>
+        <p class="muted">
+          Tùy chọn khuyên dùng: ưu tiên gọi <strong>OpenRouter</strong> ở Bước 2 để giải toán/verbal sâu hơn và viết giải thích tiếng Việt. Nếu hết lưu lượng (429/402/503/timeout), app tự chuyển sang <code>google/gemma-4-31b-it:free</code> rồi lùi về Gemini.
+          Lấy key miễn phí tại <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter Keys</a>.
+        </p>
+
+        <div class="settings-form">
+          <label class="field">
+            <span>OpenRouter API Key</span>
+            <input type="password" id="setting-or-key" placeholder="sk-or-v1-..." autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Model OpenRouter (ưu tiên Bước 2)</span>
+            <select id="setting-or-model">
+              <option value="nvidia/nemotron-3-ultra-550b-a55b:free">nvidia/nemotron-3-ultra-550b-a55b:free (Mặc định — miễn phí, suy luận cực mạnh)</option>
+              <option value="google/gemma-4-31b-it:free">google/gemma-4-31b-it:free (Miễn phí — nhanh, dự phòng mặc định)</option>
+              <option value="anthropic/claude-sonnet-4.5">anthropic/claude-sonnet-4.5 (Claude Sonnet — trả phí OpenRouter)</option>
+              <option value="google/gemini-2.5-pro">google/gemini-2.5-pro (Gemini Pro — trả phí OpenRouter)</option>
+            </select>
+          </label>
+          <div class="settings-btn-row">
+            <button class="btn btn-primary" id="btn-save-or">Lưu cài đặt</button>
+            <button class="btn btn-outline" id="btn-test-or">Kiểm tra &amp; Tải model</button>
+          </div>
+          <div id="or-saved-msg" class="saved-msg hidden"></div>
         </div>
       </div>
 

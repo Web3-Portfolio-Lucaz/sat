@@ -1,6 +1,13 @@
 // PDF rendering (pdf.js) + 2-step Gemini Vision extraction, classification & self-review pipeline
 
-import { extractJsonFromText, normalizeQuestion, SAT_TAXONOMY } from './core.js';
+import {
+  extractJsonFromText,
+  normalizeQuestion,
+  SAT_TAXONOMY,
+  OPENROUTER_DEFAULT_MODEL,
+  OPENROUTER_FALLBACK_MODEL,
+  buildReviewFallbackChain
+} from './core.js';
 
 const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs';
 const PDFJS_WORKER_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs';
@@ -92,11 +99,121 @@ export async function testGeminiConnection({ apiKey, model }) {
   const res = await callGemini({
     apiKey,
     model,
-    parts: [{ text: 'Reply with JSON: {"ok": true}' }],
+    parts: [{ text: 'Reply with JSON: {"ok":true}' }],
     maxRetries: 1,
     allowFallback: false
   });
   return Boolean(res && (res.ok === true || typeof res === 'object'));
+}
+
+export async function listOpenRouterModels(apiKey = '') {
+  const headers = { Accept: 'application/json' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  const res = await fetch('https://openrouter.ai/api/v1/models', { headers });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Không tải được danh sách model OpenRouter (${res.status}): ${errText.slice(0, 140)}`);
+  }
+  const data = await res.json();
+  const skipPattern = /(image|vision-only|audio|whisper|tts|embed|moderation|flux|dall-e|stable-diffusion)/i;
+  const preferred = [
+    OPENROUTER_DEFAULT_MODEL,
+    OPENROUTER_FALLBACK_MODEL,
+    'anthropic/claude-sonnet-4.5',
+    'anthropic/claude-3.7-sonnet',
+    'google/gemini-2.5-pro',
+    'google/gemini-2.5-flash'
+  ];
+
+  const models = (data.data || [])
+    .filter((m) => m?.id && !skipPattern.test(m.id))
+    .map((m) => ({
+      id: m.id,
+      label: m.name || m.id,
+      isFree: m.id.endsWith(':free') || (m.pricing?.prompt === '0' && m.pricing?.completion === '0')
+    }));
+
+  models.sort((a, b) => {
+    const ia = preferred.indexOf(a.id);
+    const ib = preferred.indexOf(b.id);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    if (a.isFree !== b.isFree) return a.isFree ? -1 : 1;
+    return a.id.localeCompare(b.id);
+  });
+  return models;
+}
+
+export async function callOpenRouter({ apiKey, model, prompt, signal = null, timeoutMs = 60000 }) {
+  const url = 'https://openrouter.ai/api/v1/chat/completions';
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+    'HTTP-Referer': typeof location !== 'undefined' && location.origin !== 'null' ? location.origin : 'https://web3-portfolio-lucaz.github.io/sat/',
+    'X-Title': 'SAT Bluebook Self-Study'
+  };
+  const body = JSON.stringify({
+    model,
+    temperature: 0.1,
+    messages: [{ role: 'user', content: prompt }]
+  });
+
+  for (let attempt = 0; attempt <= 1; attempt++) {
+    if (signal?.aborted) throw new Error('Người dùng đã hủy.');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+    let res;
+    try {
+      res = await fetch(url, { method: 'POST', headers, body, signal: controller.signal });
+    } catch {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
+      if (signal?.aborted) throw new Error('Người dùng đã hủy.');
+      throw new Error(`[OpenRouter:${model}] Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s) hoặc lỗi mạng.`);
+    }
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onExternalAbort);
+
+    if ((res.status === 429 || res.status === 503) && attempt === 0) {
+      await sleep(2500);
+      continue;
+    }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      let msg = `[OpenRouter:${model}] Lỗi (${res.status})`;
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed.error?.message) msg = `[OpenRouter:${model}] ${parsed.error.message}`;
+      } catch {
+        if (errText) msg += `: ${errText.slice(0, 160)}`;
+      }
+      throw new Error(msg);
+    }
+
+    const data = await res.json();
+    const rawContent = data.choices?.[0]?.message?.content;
+    const text = Array.isArray(rawContent)
+      ? rawContent.map((c) => c.text || '').join('')
+      : String(rawContent || '');
+    if (!text.trim()) {
+      throw new Error(`[OpenRouter:${model}] Không trả về nội dung.`);
+    }
+    return extractJsonFromText(text);
+  }
+}
+
+export async function testOpenRouterConnection({ apiKey, model }) {
+  const res = await callOpenRouter({
+    apiKey,
+    model,
+    prompt: 'Reply with ONLY valid JSON: {"ok": true}',
+    timeoutMs: 25000
+  });
+  return Boolean(res && typeof res === 'object');
 }
 
 async function callGemini({ apiKey, model, parts, maxRetries = 2, allowFallback = true, signal = null, timeoutMs = 45000 }) {
@@ -273,14 +390,30 @@ If a page has no questions (e.g. cover page or directions only), return {"questi
   });
 }
 
-export async function aiSelfReviewQuestions({ apiKey, model, questions, onProgress, signal = null }) {
+export async function aiSelfReviewQuestions({
+  apiKey,
+  model,
+  openRouterKey = '',
+  openRouterModel = '',
+  questions,
+  onProgress,
+  signal = null
+}) {
   const BATCH_SIZE = 8;
   const reviewed = [...questions];
+  const chain = buildReviewFallbackChain({
+    openRouterKey,
+    openRouterModel,
+    geminiKey: apiKey,
+    geminiModel: model
+  });
+  if (!chain.length) return reviewed;
 
   for (let i = 0; i < reviewed.length; i += BATCH_SIZE) {
     if (signal?.aborted) break;
     const slice = reviewed.slice(i, i + BATCH_SIZE);
-    onProgress?.(`AI đang tự kiểm duyệt câu ${i + 1}–${Math.min(i + BATCH_SIZE, reviewed.length)}/${reviewed.length}...`);
+    const rangeLabel = `${i + 1}–${Math.min(i + BATCH_SIZE, reviewed.length)}/${reviewed.length}`;
+    onProgress?.(`Bước 2 — Giải đề & kiểm duyệt câu ${rangeLabel} (${chain[0].provider}: ${chain[0].model})...`);
 
     const compact = slice.map((q) => ({
       id: q.id,
@@ -325,7 +458,34 @@ Questions to review:
 ${JSON.stringify(compact)}`;
 
     try {
-      const res = await callGemini({ apiKey, model, parts: [{ text: prompt }], signal });
+      let res = null;
+      let lastErr = null;
+      for (let stepIdx = 0; stepIdx < chain.length; stepIdx++) {
+        if (signal?.aborted) throw new Error('Người dùng đã hủy.');
+        const step = chain[stepIdx];
+        try {
+          if (step.provider === 'openrouter') {
+            res = await callOpenRouter({
+              apiKey: openRouterKey,
+              model: step.model,
+              prompt,
+              signal
+            });
+          } else {
+            res = await callGemini({ apiKey, model: step.model, parts: [{ text: prompt }], signal });
+          }
+          break;
+        } catch (stepErr) {
+          if (signal?.aborted) throw stepErr;
+          lastErr = stepErr;
+          const nextStep = chain[stepIdx + 1];
+          if (nextStep) {
+            onProgress?.(`⚠ ${step.provider} (${step.model}) gặp lỗi → tự động chuyển sang ${nextStep.provider} (${nextStep.model})...`);
+          }
+        }
+      }
+      if (!res) throw lastErr || new Error('Không nhận được phản hồi từ AI kiểm duyệt.');
+
       const reviewMap = new Map((res?.reviews || []).map((r) => [r.id, r]));
 
       for (let j = i; j < Math.min(i + BATCH_SIZE, reviewed.length); j++) {

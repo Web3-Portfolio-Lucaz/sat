@@ -448,6 +448,32 @@ export function computeDomainMastery(questions = []) {
   };
 }
 
+export const OPENROUTER_DEFAULT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+export const OPENROUTER_FALLBACK_MODEL = 'google/gemma-4-31b-it:free';
+
+export function buildReviewFallbackChain({
+  openRouterKey = '',
+  openRouterModel = '',
+  geminiKey = '',
+  geminiModel = 'gemini-flash-lite-latest'
+} = {}) {
+  const chain = [];
+  const orKey = String(openRouterKey || '').trim();
+  const gmKey = String(geminiKey || '').trim();
+
+  if (orKey) {
+    const primaryOr = String(openRouterModel || '').trim() || OPENROUTER_DEFAULT_MODEL;
+    chain.push({ provider: 'openrouter', model: primaryOr });
+    if (primaryOr !== OPENROUTER_FALLBACK_MODEL) {
+      chain.push({ provider: 'openrouter', model: OPENROUTER_FALLBACK_MODEL });
+    }
+  }
+  if (gmKey) {
+    chain.push({ provider: 'gemini', model: String(geminiModel || '').trim() || 'gemini-flash-lite-latest' });
+  }
+  return chain;
+}
+
 export function clampSplitRatio(ratio) {
   if (ratio == null || ratio === '' || typeof ratio === 'boolean') return 0.5;
   const n = Number(ratio);
