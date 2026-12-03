@@ -397,13 +397,18 @@ function createDemoQuestions() {
 // --- Bank View ---
 function populateDomainSelect(selectEl, section, includeAll = true) {
   const prev = selectEl.value;
-  const domains = section === 'verbal'
-    ? SAT_TAXONOMY.verbal
-    : section === 'math'
-      ? SAT_TAXONOMY.math
-      : ALL_DOMAINS;
-  selectEl.innerHTML = (includeAll ? '<option value="all">Tất cả chuyên mục</option>' : '') +
-    domains.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.label)}</option>`).join('');
+  const renderOpts = (list) => list.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.label)}</option>`).join('');
+  let bodyHtml = '';
+  if (section === 'verbal') {
+    bodyHtml = renderOpts(SAT_TAXONOMY.verbal);
+  } else if (section === 'math') {
+    bodyHtml = renderOpts(SAT_TAXONOMY.math);
+  } else {
+    bodyHtml =
+      `<optgroup label="Verbal (Reading &amp; Writing)">${renderOpts(SAT_TAXONOMY.verbal)}</optgroup>` +
+      `<optgroup label="Math">${renderOpts(SAT_TAXONOMY.math)}</optgroup>`;
+  }
+  selectEl.innerHTML = (includeAll ? '<option value="all">Tất cả chuyên mục</option>' : '') + bodyHtml;
   if ([...selectEl.options].some((o) => o.value === prev)) {
     selectEl.value = prev;
   } else if (includeAll) {
@@ -413,22 +418,23 @@ function populateDomainSelect(selectEl, section, includeAll = true) {
 
 function populateSubskillSelect(selectEl, section, domainId, includeAll = true) {
   const prev = selectEl.value;
-  let skills = [];
+  const renderSkills = (list) => list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} (${escapeHtml(s.short)})</option>`).join('');
+  let bodyHtml = '';
   if (domainId && domainId !== 'all') {
     const resolvedSection = section === 'all'
       ? (SAT_TAXONOMY.verbal.some((d) => d.id === domainId) ? 'verbal' : 'math')
       : section;
-    skills = getSkillsForDomain(resolvedSection, domainId);
+    bodyHtml = renderSkills(getSkillsForDomain(resolvedSection, domainId));
+  } else if (section === 'verbal') {
+    bodyHtml = SAT_TAXONOMY.verbal.map((d) => `<optgroup label="Verbal · ${escapeHtml(d.id)}">${renderSkills(d.skills || [])}</optgroup>`).join('');
+  } else if (section === 'math') {
+    bodyHtml = SAT_TAXONOMY.math.map((d) => `<optgroup label="Math · ${escapeHtml(d.id)}">${renderSkills(d.skills || [])}</optgroup>`).join('');
   } else {
-    const domains = section === 'verbal'
-      ? SAT_TAXONOMY.verbal
-      : section === 'math'
-        ? SAT_TAXONOMY.math
-        : ALL_DOMAINS;
-    skills = domains.flatMap((d) => d.skills || []);
+    bodyHtml =
+      SAT_TAXONOMY.verbal.map((d) => `<optgroup label="Verbal · ${escapeHtml(d.id)}">${renderSkills(d.skills || [])}</optgroup>`).join('') +
+      SAT_TAXONOMY.math.map((d) => `<optgroup label="Math · ${escapeHtml(d.id)}">${renderSkills(d.skills || [])}</optgroup>`).join('');
   }
-  selectEl.innerHTML = (includeAll ? '<option value="all">Tất cả dạng bài</option>' : '') +
-    skills.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} (${escapeHtml(s.short)})</option>`).join('');
+  selectEl.innerHTML = (includeAll ? '<option value="all">Tất cả dạng bài</option>' : '') + bodyHtml;
   if ([...selectEl.options].some((o) => o.value === prev)) {
     selectEl.value = prev;
   } else if (includeAll) {
@@ -1592,6 +1598,7 @@ async function init() {
       document.querySelectorAll('#section-pills .pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.section === state.filters.section);
       });
+      if ($('filter-section')) $('filter-section').value = state.filters.section;
       populateDomainSelect($('filter-domain'), state.filters.section, true);
       $('filter-domain').value = state.filters.domain;
       populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
@@ -1601,19 +1608,26 @@ async function init() {
     }
   });
 
-  $('section-pills').addEventListener('click', (e) => {
-    const pill = e.target.closest('.pill');
-    if (!pill) return;
-    document.querySelectorAll('#section-pills .pill').forEach((p) => p.classList.remove('active'));
-    pill.classList.add('active');
-    state.filters.section = pill.dataset.section;
-    populateDomainSelect($('filter-domain'), state.filters.section, true);
+  const applySectionFilter = (sec) => {
+    state.filters.section = sec;
+    document.querySelectorAll('#section-pills .pill').forEach((p) => {
+      p.classList.toggle('active', p.dataset.section === sec);
+    });
+    if ($('filter-section')) $('filter-section').value = sec;
+    populateDomainSelect($('filter-domain'), sec, true);
     state.filters.domain = $('filter-domain').value;
-    populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
+    populateSubskillSelect($('filter-subskill'), sec, state.filters.domain, true);
     state.filters.subskill = $('filter-subskill').value;
     state.bankVisibleLimit = 30;
     renderBank();
+  };
+
+  $('section-pills').addEventListener('click', (e) => {
+    const pill = e.target.closest('.pill');
+    if (!pill) return;
+    applySectionFilter(pill.dataset.section);
   });
+  $('filter-section').addEventListener('change', (e) => applySectionFilter(e.target.value));
   $('filter-domain').addEventListener('change', (e) => {
     state.filters.domain = e.target.value;
     populateSubskillSelect($('filter-subskill'), state.filters.section, state.filters.domain, true);
