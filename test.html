@@ -29,7 +29,8 @@
       clampSplitRatio,
       OPENROUTER_DEFAULT_MODEL,
       OPENROUTER_FALLBACK_MODEL,
-      buildReviewFallbackChain
+      buildReviewFallbackChain,
+      findDuplicateQuestions
     } from './core.js';
     import { mergeCloudAndLocal } from './sync.js';
 
@@ -177,6 +178,27 @@
     const chainGeminiOnly = buildReviewFallbackChain({ openRouterKey: '', geminiKey: 'AIza-test', geminiModel: 'gemini-flash-lite-latest' });
     assert('buildReviewFallbackChain uses Gemini only when no OpenRouter key',
       chainGeminiOnly.length === 1 && chainGeminiOnly[0].provider === 'gemini');
+
+    // 12. Duplicate question detection & keeping richest copy
+    const dupWeak = normalizeQuestion({
+      id: 'dup_weak', section: 'math', domain: 'Algebra', type: 'spr',
+      stem: 'If 2x + 4 = 10, what is x?', correctAnswer: '3', reviewStatus: 'needs_review'
+    });
+    const dupRich = normalizeQuestion({
+      id: 'dup_rich', section: 'math', domain: 'Algebra', subskill: 'Linear equations in one variable', type: 'spr',
+      stem: 'If $2x + 4 = 10$,   what is $x$?', correctAnswer: '3',
+      explanation: '2x = 6 => x = 3', figureDataUrl: 'data:image/jpeg;base64,abc', reviewStatus: 'verified'
+    });
+    const distinctQ = normalizeQuestion({
+      id: 'distinct_1', section: 'math', domain: 'Algebra', type: 'spr',
+      stem: 'If 3x + 4 = 10, what is x?', correctAnswer: '2'
+    });
+    const dedupRes = findDuplicateQuestions([dupWeak, dupRich, distinctQ]);
+    assert('findDuplicateQuestions detects normalized duplicate and keeps richer copy',
+      dedupRes.duplicateGroups === 1 && dedupRes.remove.length === 1 &&
+      dedupRes.remove[0].id === 'dup_weak' && dedupRes.keep.some((q) => q.id === 'dup_rich'));
+    assert('findDuplicateQuestions keeps distinct questions untouched',
+      dedupRes.keep.length === 2 && dedupRes.keep.some((q) => q.id === 'distinct_1'));
 
     const passed = results.filter((r) => r.ok).length;
     const out = document.getElementById('out');

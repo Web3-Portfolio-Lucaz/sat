@@ -336,8 +336,8 @@ export async function extractQuestionsBatch({
   signal = null
 }) {
   const keyContext = answerKey?.entries?.length
-    ? `\nOfficial Answer Key extracted from the PDF:\n${JSON.stringify(answerKey.entries)}\nMatch each question's number and section to this Answer Key whenever possible.`
-    : '\nNo separate Answer Key was provided; solve each question carefully to determine correctAnswer.';
+    ? `\nOfficial Answer Key extracted from the PDF:\n${JSON.stringify(answerKey.entries)}\nUse this Answer Key whenever no answer is already marked directly on the question page.`
+    : '\nNo separate Answer Key page was provided.';
 
   const prompt = `You are an expert Digital SAT test digitizer.
 Extract EVERY SAT question shown in the attached PDF page image(s) (indexed 0 to ${renderedPages.length - 1}).
@@ -346,11 +346,25 @@ Classification rules:
 ${DOMAIN_GUIDE}
 ${keyContext}
 
+Answer detection priority (CRITICAL — follow strictly in order):
+1. FIRST check if the correct answer is ALREADY shown directly on the question page in ANY form:
+   - An MCQ choice (A, B, C, or D) that is highlighted, shaded, colored, bolded, circled, underlined, boxed, starred, or marked with a checkmark/tick.
+   - An SPR (fill-in-the-blank / grid-in) answer already typed or handwritten inside or beside the answer box.
+   - An explicit answer line printed below/beside the question (e.g. "Answer: B", "Correct Answer: 12", "Key: C", "Đáp án: ...").
+   If an answer is marked/printed on the page, ALWAYS copy that exact answer into "correctAnswer" — NEVER override it by guessing. Do NOT include the "Answer: ..." line inside "stem" or "choices".
+2. SECOND, if no answer is marked on the question page, match the question's number and section to the Official Answer Key above (if provided).
+3. ONLY if neither (1) nor (2) exists, solve the question carefully to determine "correctAnswer".
+
+Tables, charts & figures rules (CRITICAL):
+- Whenever a question includes ANY data table (two-way table, frequency table, value table), graph, scatterplot, dot plot, histogram, box plot, geometric figure, diagram, or structured visual chart:
+  - You MUST return "figureBox": [ymin, xmin, ymax, xmax] (integers 0..1000 relative to that page image) tightly covering the ENTIRE table/figure (including its title, headers, axes, labels, and footnotes) and set "pageIndex" (0-based index in this batch).
+  - DO NOT transcribe multi-column data tables into plain text inside "passage" or "stem" (plain-text tables break column alignment). Let "figureBox" crop the original crisp PDF image instead; keep only normal prose text in "passage" and the question prompt in "stem".
+- If a question has no table, graph, chart, or figure, set "figureBox": null.
+
 Formatting rules:
-- Separate Reading & Writing passages/texts/notes into "passage", and put the actual question prompt in "stem". For Math, put any shared setup or data table in "passage" (or leave empty) and the question in "stem".
+- Separate Reading & Writing passages/texts/notes into "passage", and put the actual question prompt in "stem". For Math, put any shared prose setup in "passage" (or leave empty) and the question in "stem".
 - Format ALL math expressions, fractions, exponents, roots, equations using KaTeX-compatible LaTeX wrapped in single $...$ (inline) or $$...$$ (display). Escape literal dollar currency signs as \\$ or write "dollars".
 - Set "type" to "mcq" if the question has choices A, B, C, D; set "type" to "spr" if it is a Math Student-Produced Response (fill-in-the-blank / grid-in).
-- If a question includes a diagram, graph, geometric figure, or complex visual chart on the page, include "figureBox": [ymin, xmin, ymax, xmax] with integers 0..1000 relative to that page image, and "pageIndex" (0-based index in this batch). Otherwise set "figureBox": null.
 - Return ONLY valid JSON matching this schema:
 {
   "questions": [

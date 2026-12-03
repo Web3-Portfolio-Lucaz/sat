@@ -480,3 +480,65 @@ export function clampSplitRatio(ratio) {
   if (!Number.isFinite(n)) return 0.5;
   return Math.min(0.7, Math.max(0.3, n));
 }
+
+export function normalizeForDedup(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\$/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export function questionCompletenessScore(q) {
+  let score = 0;
+  if (q.reviewStatus === 'verified') score += 4;
+  if (q.figureDataUrl) score += 3;
+  if (q.explanation && String(q.explanation).trim()) score += 3;
+  if (q.correctAnswer && String(q.correctAnswer).trim()) score += 2;
+  if (q.subskill && String(q.subskill).trim()) score += 2;
+  if (q.stats?.attempts > 0) score += 1;
+  if (q.type === 'mcq' && q.choices && ['A', 'B', 'C', 'D'].every((k) => String(q.choices[k] || '').trim())) {
+    score += 1;
+  }
+  return score;
+}
+
+export function findDuplicateQuestions(questions) {
+  const groups = new Map();
+  for (const q of questions || []) {
+    const pNorm = normalizeForDedup(q.passage);
+    const sNorm = normalizeForDedup(q.stem);
+    if (!pNorm && !sNorm) continue;
+    const key = `${q.section === 'math' ? 'math' : 'verbal'}::${pNorm}::${sNorm}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(q);
+  }
+
+  const keep = [];
+  const remove = [];
+  let duplicateGroups = 0;
+  const groupedIds = new Set();
+
+  for (const list of groups.values()) {
+    if (list.length > 1) {
+      duplicateGroups++;
+      const sorted = [...list].sort((a, b) => {
+        const diff = questionCompletenessScore(b) - questionCompletenessScore(a);
+        if (diff !== 0) return diff;
+        return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      });
+      keep.push(sorted[0]);
+      for (let i = 1; i < sorted.length; i++) remove.push(sorted[i]);
+      for (const item of list) groupedIds.add(item.id);
+    } else {
+      keep.push(list[0]);
+      groupedIds.add(list[0].id);
+    }
+  }
+
+  for (const q of questions || []) {
+    if (!groupedIds.has(q.id)) keep.push(q);
+  }
+
+  return { keep, remove, duplicateGroups };
+}

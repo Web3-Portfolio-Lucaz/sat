@@ -10,7 +10,8 @@ import {
   getSubskillShort,
   computeDomainMastery,
   clampSplitRatio,
-  OPENROUTER_DEFAULT_MODEL
+  OPENROUTER_DEFAULT_MODEL,
+  findDuplicateQuestions
 } from './core.js';
 import { getAllQuestions, saveQuestions, deleteQuestion, clearAllQuestions } from './db.js';
 import {
@@ -516,6 +517,13 @@ function renderBank() {
   startBtn.disabled = filtered.length === 0;
   $('btn-practice-wrong').disabled = wrongCount === 0;
   $('btn-practice-wrong').textContent = `Ôn câu làm sai (${wrongCount})`;
+
+  const dupInfo = findDuplicateQuestions(all);
+  const dedupBtn = $('btn-dedup-questions');
+  if (dedupBtn) {
+    dedupBtn.disabled = dupInfo.remove.length === 0;
+    dedupBtn.textContent = `Xóa câu trùng (${dupInfo.remove.length})`;
+  }
 
   const listEl = $('bank-list');
   const loadMoreWrap = $('bank-load-more');
@@ -1651,6 +1659,23 @@ async function init() {
   $('btn-practice-wrong').addEventListener('click', () => {
     const wrong = state.questions.filter((q) => q.stats?.lastResult === 'wrong');
     startPracticeSession(wrong);
+  });
+  $('btn-dedup-questions').addEventListener('click', async () => {
+    const { remove, duplicateGroups } = findDuplicateQuestions(state.questions);
+    if (!remove.length) {
+      showToast('Không có câu hỏi trùng lặp nào.');
+      return;
+    }
+    if (!confirm(`Phát hiện ${remove.length} câu hỏi trùng nội dung (thuộc ${duplicateGroups} nhóm). Giữ lại bản đầy đủ hơn và xóa ${remove.length} bản thừa trên máy lẫn Supabase?`)) {
+      return;
+    }
+    for (const dup of remove) {
+      await deleteQuestion(dup.id);
+      deleteQuestionFromCloud(dup.id).catch(() => {});
+    }
+    state.questions = await getAllQuestions();
+    renderBank();
+    showToast(`Đã xóa ${remove.length} câu trùng lặp!`);
   });
   $('btn-load-math-m1').addEventListener('click', async () => {
     await persistAndSyncQuestions(createMathModule1Questions());
