@@ -374,6 +374,7 @@ Formatting rules:
       "section": "verbal" | "math",
       "domain": "exact domain name from list above",
       "subskill": "exact official subskill name from the guide above",
+      "difficulty": "easy" | "medium" | "hard",
       "type": "mcq" | "spr",
       "passage": "",
       "stem": "question text",

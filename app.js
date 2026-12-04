@@ -11,7 +11,8 @@ import {
   computeDomainMastery,
   clampSplitRatio,
   OPENROUTER_DEFAULT_MODEL,
-  findDuplicateQuestions
+  findDuplicateQuestions,
+  normalizeDifficulty
 } from './core.js';
 import { getAllQuestions, saveQuestions, deleteQuestion, clearAllQuestions } from './db.js';
 import {
@@ -51,6 +52,7 @@ const state = {
     section: 'all',
     domain: 'all',
     subskill: 'all',
+    difficulty: 'all',
     type: 'all',
     status: 'all',
     deckId: 'all',
@@ -162,7 +164,7 @@ function applyTheme(theme, persist = false) {
   document.documentElement.classList.toggle('dark', isDark);
   const metaTheme = $('meta-theme-color');
   if (metaTheme) {
-    metaTheme.setAttribute('content', isDark ? '#0c0c0e' : '#f5f5f7');
+    metaTheme.setAttribute('content', isDark ? '#050d14' : '#f0f7fa');
   }
   const toggleBtn = $('btn-theme-toggle');
   if (toggleBtn) {
@@ -217,7 +219,7 @@ function createMathModule1Questions() {
   const deckName = 'SAT Math Test — Module 1 (12 câu)';
   const rows = [
     {
-      id: 'm1_q1', number: '1', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles',
+      id: 'm1_q1', number: '1', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles', difficulty: 'medium',
       type: 'mcq',
       stem: 'Which of the following equations represents a circle in the $xy$-plane that intersects the $y$-axis at exactly one point?',
       choices: {
@@ -230,7 +232,7 @@ function createMathModule1Questions() {
       explanation: 'Đường tròn tiếp xúc trục $Oy$ ($x=0$) tại đúng 1 điểm khi $|h| = r$. Bán kính $r = \\sqrt{16} = 4$; chỉ câu C có tâm $(4, 9)$ thỏa $|h| = 4 = r$.'
     },
     {
-      id: 'm1_q2', number: '2', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles',
+      id: 'm1_q2', number: '2', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles', difficulty: 'hard',
       type: 'mcq',
       stem: 'A circle in the $xy$-plane has its center at $(-1, 1)$. Line $t$ is tangent to this circle at the point $(5, -4)$. Which of the following points also lies on line $t$?',
       choices: {
@@ -243,7 +245,7 @@ function createMathModule1Questions() {
       explanation: 'Hệ số góc bán kính là $\\frac{-4 - 1}{5 - (-1)} = -\\frac{5}{6}$, nên tiếp tuyến $t$ có hệ số góc $\\frac{6}{5}$. Phương trình $t$: $y + 4 = \\frac{6}{5}(x - 5) \\Rightarrow y = \\frac{6}{5}x - 10$. Thay $x=10 \\Rightarrow y = 2$.'
     },
     {
-      id: 'm1_q3', number: '3', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles',
+      id: 'm1_q3', number: '3', page: 1, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Circles', difficulty: 'easy',
       type: 'mcq',
       stem: 'In the $xy$-plane, a circle with radius $5$ has center $(-8, 6)$. Which of the following is an equation of the circle?',
       choices: {
@@ -256,7 +258,7 @@ function createMathModule1Questions() {
       explanation: 'Phương trình đường tròn tâm $(h, k) = (-8, 6)$, bán kính $r = 5$ là $(x - (-8))^2 + (y - 6)^2 = 5^2 \\Rightarrow (x + 8)^2 + (y - 6)^2 = 25$.'
     },
     {
-      id: 'm1_q4', number: '4', page: 1, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Percentages',
+      id: 'm1_q4', number: '4', page: 1, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Percentages', difficulty: 'hard',
       type: 'mcq',
       stem: 'The positive number $a$ is $2,241\\%$ of the sum of the positive numbers $b$ and $c$, and $b$ is $83\\%$ of $c$. What percent of $b$ is $a$?',
       choices: { A: '$23.24\\%$', B: '$49.41\\%$', C: '$2,324\\%$', D: '$4,941\\%$' },
@@ -303,7 +305,7 @@ function createMathModule1Questions() {
       explanation: 'Phương trình có các nghiệm $x = k$, $x = 4$, $x = -4$. Tổng các nghiệm là $k + 4 + (-4) = k = 59$.'
     },
     {
-      id: 'm1_q9', number: '9', page: 2, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Area and volume',
+      id: 'm1_q9', number: '9', page: 2, section: 'math', domain: 'Geometry and Trigonometry', subskill: 'Area and volume', difficulty: 'hard',
       type: 'mcq',
       stem: 'A right circular cone has a volume of $71,148\\pi$ cubic centimeters and the area of its base is $5,929\\pi$ square centimeters. What is the slant height, in centimeters, of this cone?',
       choices: { A: '$12$', B: '$36$', C: '$77$', D: '$85$' },
@@ -327,7 +329,7 @@ function createMathModule1Questions() {
       explanation: 'Cạnh hình vuông lớn gấp $3$ lần hình vuông nhỏ nên diện tích gấp $3^2 = 9$ lần (chiếm $\\frac{9}{10}$ tổng diện tích). Vì điện trường đều, thông lượng qua hình vuông lớn là $\\frac{9}{10} \\times 4,640 = 4,176$.'
     },
     {
-      id: 'm1_q12', number: '12', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios, rates, proportional relationships, and units',
+      id: 'm1_q12', number: '12', page: 2, section: 'math', domain: 'Problem-Solving and Data Analysis', subskill: 'Ratios, rates, proportional relationships, and units', difficulty: 'easy',
       type: 'mcq',
       stem: 'A rectangle has an area of $3,168$ square inches. What is the area, in square feet, of this rectangle? ($1\\text{ foot} = 12\\text{ inches}$)',
       choices: { A: '$22$', B: '$56.3$', C: '$264$', D: '$675.4$' },
@@ -504,6 +506,7 @@ function updateFilterToggleLabel() {
   if (f.section !== 'all') activeCount++;
   if (f.domain !== 'all') activeCount++;
   if (f.subskill !== 'all') activeCount++;
+  if (f.difficulty !== 'all') activeCount++;
   if (f.deckId !== 'all') activeCount++;
   if (f.type !== 'all') activeCount++;
   if (f.status !== 'all') activeCount++;
@@ -600,16 +603,21 @@ function renderBank() {
     }
   }
 
+  const diffMeta = {
+    easy: { label: 'Dễ', cls: 'diff-easy' },
+    medium: { label: 'Trung bình', cls: 'diff-medium' },
+    hard: { label: 'Khó', cls: 'diff-hard' }
+  };
+
   listEl.innerHTML = visible.map((q) => {
     const secTag = q.section === 'math'
       ? '<span class="tag tag-math">Math</span>'
       : '<span class="tag tag-verbal">Verbal</span>';
-    const subskillTag = q.subskill
-      ? `<span class="tag tag-type">${escapeHtml(getSubskillShort(q.section, q.domain, q.subskill))}</span>`
-      : '';
+    const subskillLabel = q.subskill ? getSubskillShort(q.section, q.domain, q.subskill) : q.domain;
+    const diff = diffMeta[normalizeDifficulty(q.difficulty)];
     const statusTag = q.reviewStatus === 'needs_review'
       ? '<span class="tag tag-warn">⚠ Cần kiểm tra</span>'
-      : '<span class="tag tag-ok">✓ Đã duyệt</span>';
+      : '';
     const wrongTag = q.stats?.lastResult === 'wrong'
       ? '<span class="tag tag-wrong">Làm sai</span>'
       : '';
@@ -617,30 +625,31 @@ function renderBank() {
       ? `<div class="q-item-meta" style="color:var(--amber);margin-top:4px;">Ghi chú AI: ${escapeHtml(q.reviewNotes.join(' • '))}</div>`
       : '';
     return `
-      <article class="q-item" data-id="${escapeHtml(q.id)}">
-        <div class="q-item-head">
+      <article class="q-card q-item" data-id="${escapeHtml(q.id)}">
+        <div class="q-card-top">
           <div class="q-tags">
             ${secTag}
-            <span class="tag tag-domain">${escapeHtml(q.domain)}</span>
-            ${subskillTag}
-            <span class="tag tag-type">${q.type === 'spr' ? 'Điền ô (SPR)' : 'Trắc nghiệm'}</span>
+            <span class="tag tag-domain">${escapeHtml(subskillLabel)}</span>
+            ${q.type === 'spr' ? '<span class="tag tag-type">SPR</span>' : ''}
+            ${q.figureDataUrl ? '<span class="tag tag-type">🖼</span>' : ''}
             ${statusTag}
             ${wrongTag}
-            ${q.figureDataUrl ? '<span class="tag tag-type">🖼 Có hình</span>' : ''}
           </div>
-          <div>
-            <button class="btn-mini btn-edit-q" data-id="${escapeHtml(q.id)}">Sửa / Duyệt</button>
-            <button class="btn-mini btn-del-q" data-id="${escapeHtml(q.id)}">Xóa</button>
-          </div>
+          <span class="diff-badge ${diff.cls}">${diff.label}</span>
         </div>
+        <div class="q-card-domain-sub">${escapeHtml(q.domain)}</div>
         <div class="q-item-stem">${escapeHtml(q.stem || q.passage)}</div>
-        <div class="q-item-meta">
-          Bộ đề: <strong>${escapeHtml(q.deckName)}</strong>
-          ${q.number ? ` · Câu #${escapeHtml(q.number)}` : ''}
-          ${q.page ? ` · Trang ${q.page}` : ''}
-          · Đáp án: <strong>${escapeHtml(q.correctAnswer || '—')}</strong>
-        </div>
         ${notesHtml}
+        <div class="q-card-foot">
+          <div class="q-item-meta">
+            <strong>${escapeHtml(q.deckName)}</strong>${q.number ? ` · #${escapeHtml(q.number)}` : ''}
+          </div>
+          <div class="q-card-actions">
+            <button type="button" class="btn btn-primary btn-sm btn-practice-one" data-id="${escapeHtml(q.id)}">⚡ Luyện ngay</button>
+            <button type="button" class="btn-mini btn-edit-q" data-id="${escapeHtml(q.id)}">Sửa</button>
+            <button type="button" class="btn-mini btn-del-q" data-id="${escapeHtml(q.id)}">Xóa</button>
+          </div>
+        </div>
       </article>
     `;
   }).join('');
@@ -814,17 +823,17 @@ function shuffleArray(arr) {
   return copy;
 }
 
-function startPracticeSession(items) {
+function startPracticeSession(items, startIdx = 0) {
   if (!items.length) return;
   stopPracticeTimer();
 
-  const shouldShuffle = $('opt-shuffle')?.checked;
+  const shouldShuffle = startIdx === 0 && $('opt-shuffle')?.checked;
   const ordered = shouldShuffle ? shuffleArray(items) : items;
 
   state.practice = {
     mode: state.practiceMode || 'instant',
     items: ordered.map((q) => ({ ...q })),
-    idx: 0,
+    idx: Math.max(0, Math.min(ordered.length - 1, startIdx)),
     answers: {},
     eliminated: {}, // { [qId]: Set(['A', ...]) }
     flagged: new Set(),
@@ -1115,6 +1124,7 @@ function openEditModal(id) {
   if (q.subskill && [...$('edit-subskill').options].some((o) => o.value === q.subskill)) {
     $('edit-subskill').value = q.subskill;
   }
+  $('edit-difficulty').value = normalizeDifficulty(q.difficulty);
   $('edit-type').value = q.type;
   $('edit-correct').value = q.correctAnswer || '';
   $('edit-passage').value = q.passage || '';
@@ -1144,6 +1154,7 @@ async function saveEditModal() {
     section: $('edit-section').value,
     domain: $('edit-domain').value,
     subskill: $('edit-subskill').value,
+    difficulty: $('edit-difficulty').value,
     type,
     correctAnswer: $('edit-correct').value,
     passage: $('edit-passage').value,
@@ -1706,6 +1717,7 @@ async function init() {
     renderBank();
   });
   $('filter-subskill').addEventListener('change', (e) => { state.filters.subskill = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
+  $('filter-difficulty').addEventListener('change', (e) => { state.filters.difficulty = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
   $('filter-type').addEventListener('change', (e) => { state.filters.type = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
   $('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
   $('filter-deck').addEventListener('change', (e) => { state.filters.deckId = e.target.value; state.bankVisibleLimit = 30; renderBank(); });
@@ -1800,6 +1812,13 @@ async function init() {
   });
 
   $('bank-list').addEventListener('click', async (e) => {
+    const practiceBtn = e.target.closest('.btn-practice-one');
+    if (practiceBtn) {
+      const filtered = filterQuestions(state.questions, state.filters);
+      const startIdx = Math.max(0, filtered.findIndex((q) => q.id === practiceBtn.dataset.id));
+      startPracticeSession(filtered, startIdx);
+      return;
+    }
     const editBtn = e.target.closest('.btn-edit-q');
     if (editBtn) return openEditModal(editBtn.dataset.id);
     const delBtn = e.target.closest('.btn-del-q');

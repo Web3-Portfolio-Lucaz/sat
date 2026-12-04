@@ -293,6 +293,13 @@ export function localValidateQuestion(q) {
   return issues;
 }
 
+export function normalizeDifficulty(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'easy' || s === 'dễ' || s === 'de' || s === '1') return 'easy';
+  if (s === 'hard' || s === 'khó' || s === 'kho' || s === '3') return 'hard';
+  return 'medium';
+}
+
 export function normalizeQuestion(raw, meta = {}) {
   const section = String(raw.section || '').toLowerCase() === 'math' ? 'math' : 'verbal';
   const rawType = String(raw.type || '').toLowerCase();
@@ -330,6 +337,7 @@ export function normalizeQuestion(raw, meta = {}) {
     section,
     domain,
     subskill,
+    difficulty: normalizeDifficulty(raw.difficulty),
     type,
     passage: String(raw.passage || '').trim(),
     stem: String(raw.stem || raw.question || '').trim(),
@@ -365,6 +373,7 @@ export function filterQuestions(questions, filters = {}) {
     if (filters.section && filters.section !== 'all' && q.section !== filters.section) return false;
     if (filters.domain && filters.domain !== 'all' && q.domain !== filters.domain) return false;
     if (filters.subskill && filters.subskill !== 'all' && q.subskill !== filters.subskill) return false;
+    if (filters.difficulty && filters.difficulty !== 'all' && normalizeDifficulty(q.difficulty) !== filters.difficulty) return false;
     if (filters.type && filters.type !== 'all' && q.type !== filters.type) return false;
     if (filters.deckId && filters.deckId !== 'all' && q.deckId !== filters.deckId) return false;
     if (filters.status === 'needs_review' && q.reviewStatus !== 'needs_review') return false;

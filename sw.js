@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-prep-v15';
+const CACHE_NAME = 'sat-prep-v16';
 const ASSETS = [
   './',
   './index.html',
@@ -28,8 +28,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache AI API calls
-  if (url.hostname.includes('googleapis.com') || url.hostname.includes('openrouter.ai')) return;
+  // Never cache AI API calls (keep fonts.googleapis.com cacheable)
+  if (url.hostname.includes('generativelanguage.googleapis.com') || url.hostname.includes('openrouter.ai')) return;
   if (event.request.method !== 'GET') return;
 
   // Network-first for same-origin app files so updates apply immediately; cache-first for immutable CDN libs
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.hostname.includes('jsdelivr.net')) {
+  if (url.hostname.includes('jsdelivr.net') || url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com')) {
     event.respondWith(
       caches.match(event.request).then((cached) =>
         cached ||

@@ -30,7 +30,8 @@
       OPENROUTER_DEFAULT_MODEL,
       OPENROUTER_FALLBACK_MODEL,
       buildReviewFallbackChain,
-      findDuplicateQuestions
+      findDuplicateQuestions,
+      normalizeDifficulty
     } from './core.js';
     import { mergeCloudAndLocal } from './sync.js';
 
@@ -199,6 +200,25 @@
       dedupRes.remove[0].id === 'dup_weak' && dedupRes.keep.some((q) => q.id === 'dup_rich'));
     assert('findDuplicateQuestions keeps distinct questions untouched',
       dedupRes.keep.length === 2 && dedupRes.keep.some((q) => q.id === 'distinct_1'));
+
+    // 13. Difficulty normalization, legacy fallback & filtering
+    assert('normalizeDifficulty handles English/Vietnamese aliases & legacy fallback',
+      normalizeDifficulty('Easy') === 'easy' &&
+      normalizeDifficulty('dễ') === 'easy' &&
+      normalizeDifficulty('HARD') === 'hard' &&
+      normalizeDifficulty('khó') === 'hard' &&
+      normalizeDifficulty(undefined) === 'medium' &&
+      normalizeDifficulty('') === 'medium');
+
+    const qEasy = normalizeQuestion({ id: 'd_e', section: 'math', domain: 'Algebra', difficulty: 'easy', type: 'spr', stem: 'x=1', correctAnswer: '1' });
+    const qLegacy = { id: 'd_leg', section: 'math', domain: 'Algebra', type: 'spr', stem: 'x=2', correctAnswer: '2' }; // no difficulty field
+    const qHard = normalizeQuestion({ id: 'd_h', section: 'math', domain: 'Algebra', difficulty: 'hard', type: 'spr', stem: 'x=3', correctAnswer: '3' });
+    assert('normalizeQuestion defaults missing difficulty to medium',
+      normalizeQuestion(qLegacy).difficulty === 'medium');
+    assert('filterQuestions filters by difficulty with legacy fallback to medium',
+      filterQuestions([qEasy, qLegacy, qHard], { difficulty: 'easy' }).length === 1 &&
+      filterQuestions([qEasy, qLegacy, qHard], { difficulty: 'medium' })[0].id === 'd_leg' &&
+      filterQuestions([qEasy, qLegacy, qHard], { difficulty: 'hard' })[0].id === 'd_h');
 
     const passed = results.filter((r) => r.ok).length;
     const out = document.getElementById('out');
