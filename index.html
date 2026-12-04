@@ -46,6 +46,7 @@
       </div>
 
       <nav class="app-sidebar-nav nav-tabs" aria-label="Điều hướng chính">
+        <div class="sidebar-section-label">Luyện tập</div>
         <button class="nav-btn active" type="button" data-view="bank" title="Ngân hàng">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -53,6 +54,14 @@
           </svg>
           <span class="nav-label">Ngân hàng</span>
         </button>
+        <button class="nav-btn" type="button" data-view="practice" title="Làm bài">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <span class="nav-label">Làm bài</span>
+        </button>
+        <div class="sidebar-section-label">Công cụ</div>
         <button class="nav-btn" type="button" data-view="import" title="Nhập PDF">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -61,13 +70,6 @@
             <polyline points="9 15 12 12 15 15"></polyline>
           </svg>
           <span class="nav-label">Nhập PDF</span>
-        </button>
-        <button class="nav-btn" type="button" data-view="practice" title="Làm bài">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 20h9"></path>
-            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-          </svg>
-          <span class="nav-label">Làm bài</span>
         </button>
         <button class="nav-btn" type="button" data-view="settings" title="Cài đặt">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -93,21 +95,33 @@
     <section id="view-bank" class="view active">
       <div class="stats-row" id="bank-stats"></div>
 
-      <div class="card filter-card">
-        <div class="section-pills" id="section-pills">
-          <button class="pill active" data-section="all">Tất cả</button>
-          <button class="pill" data-section="verbal">Verbal (Reading &amp; Writing)</button>
-          <button class="pill" data-section="math">Math</button>
-        </div>
+      <div class="card filter-card bank-controls-card">
+        <div class="bank-top-controls">
+          <div class="section-pills" id="section-pills">
+            <button class="pill active" data-section="all">Tất cả</button>
+            <button class="pill" data-section="verbal">Verbal (R&amp;W)</button>
+            <button class="pill" data-section="math">Math</button>
+          </div>
 
-        <div id="domain-mastery-grid" class="domain-mastery-grid"></div>
+          <div class="mode-bar">
+            <div class="mode-pills" id="mode-pills">
+              <button class="mode-pill active" data-mode="instant" title="Chọn đáp án là hiện đúng/sai + giải thích ngay lập tức">⚡ Luyện nhanh</button>
+              <button class="mode-pill" data-mode="study" title="Chọn đáp án rồi bấm Kiểm tra từng câu">📖 Tự học</button>
+              <button class="mode-pill" data-mode="exam" title="Làm hết như thi thật Bluebook rồi mới chấm">⏱ Thi thử</button>
+            </div>
+            <label class="shuffle-toggle">
+              <input type="checkbox" id="opt-shuffle" />
+              <span>Trộn câu</span>
+            </label>
+          </div>
+        </div>
 
         <div class="filter-toggle-row"><button type="button" class="btn btn-outline btn-sm" id="btn-toggle-filters" aria-expanded="false">Bộ lọc nâng cao</button></div>
 
         <div id="filter-drawer" class="filter-drawer">
           <div class="filter-grid">
             <label class="field">
-              <span>Phần thi (Verbal / Math)</span>
+              <span>Phần thi</span>
               <select id="filter-section">
                 <option value="all">Tất cả (Verbal + Math)</option>
                 <option value="verbal">Verbal (Reading &amp; Writing)</option>
@@ -121,6 +135,10 @@
             <label class="field">
               <span>Dạng bài (Skill)</span>
               <select id="filter-subskill"><option value="all">Tất cả dạng bài</option></select>
+            </label>
+            <label class="field">
+              <span>Bộ đề (PDF)</span>
+              <select id="filter-deck"><option value="all">Tất cả bộ đề</option></select>
             </label>
             <label class="field">
               <span>Loại câu</span>
@@ -139,10 +157,6 @@
                 <option value="wrong">Đã làm sai</option>
               </select>
             </label>
-            <label class="field">
-              <span>Bộ đề (PDF)</span>
-              <select id="filter-deck"><option value="all">Tất cả bộ đề</option></select>
-            </label>
             <label class="field field-search">
               <span>Tìm kiếm</span>
               <input type="search" id="filter-search" placeholder="Từ khóa, số câu, kỹ năng..." />
@@ -150,28 +164,21 @@
           </div>
         </div>
 
-        <div class="mode-bar">
-          <span class="mode-label">Chế độ làm bài:</span>
-          <div class="mode-pills" id="mode-pills">
-            <button class="mode-pill active" data-mode="instant" title="Chọn đáp án là hiện đúng/sai + giải thích ngay lập tức">⚡ Luyện nhanh (ấn biết ngay)</button>
-            <button class="mode-pill" data-mode="study" title="Chọn đáp án rồi bấm Kiểm tra từng câu">📖 Tự học</button>
-            <button class="mode-pill" data-mode="exam" title="Làm hết như thi thật Bluebook rồi mới chấm">⏱ Thi thử Bluebook</button>
-          </div>
-          <label class="shuffle-toggle">
-            <input type="checkbox" id="opt-shuffle" />
-            <span>Trộn câu</span>
-          </label>
-        </div>
-
         <div class="bank-actions">
-          <button class="btn btn-primary" id="btn-start-practice">Bắt đầu làm bài (0 câu)</button>
-          <button class="btn btn-outline" id="btn-practice-wrong">Ôn câu làm sai</button>
-          <button class="btn btn-outline" id="btn-dedup-questions" disabled>Xóa câu trùng (0)</button>
-          <button class="btn btn-danger-ghost" id="btn-delete-deck" disabled>Xóa bộ đề đang chọn</button>
-          <button class="btn btn-ghost" id="btn-load-math-m1">+ Nạp đề Math Module 1 (12 câu PDF)</button>
-          <button class="btn btn-ghost" id="btn-load-demo">+ Nạp 4 câu mẫu</button>
+          <div class="bank-actions-primary">
+            <button class="btn btn-primary" id="btn-start-practice">Bắt đầu làm bài (0 câu)</button>
+            <button class="btn btn-outline" id="btn-practice-wrong">Ôn câu làm sai</button>
+          </div>
+          <div class="bank-actions-secondary">
+            <button class="btn btn-outline btn-sm" id="btn-dedup-questions" disabled>Xóa câu trùng (0)</button>
+            <button class="btn btn-danger-ghost btn-sm" id="btn-delete-deck" disabled>Xóa bộ đề đang chọn</button>
+            <button class="btn btn-ghost btn-sm" id="btn-load-math-m1">+ Nạp đề Math Module 1 (12 câu PDF)</button>
+            <button class="btn btn-ghost btn-sm" id="btn-load-demo">+ Nạp 4 câu mẫu</button>
+          </div>
         </div>
       </div>
+
+      <div id="domain-mastery-grid" class="domain-mastery-grid"></div>
 
       <div id="bank-list" class="question-list"></div>
       <div id="bank-load-more" class="load-more-wrap hidden"><button type="button" class="btn btn-outline" id="btn-load-more"></button></div>

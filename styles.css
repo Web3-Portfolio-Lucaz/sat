@@ -135,12 +135,20 @@ html, body {
 .app-sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
+.sidebar-section-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 12px 12px 4px;
+  letter-spacing: 0.01em;
+}
+.sidebar-section-label:first-child { padding-top: 4px; }
 .nav-btn {
   display: flex;
   align-items: center;
@@ -174,6 +182,7 @@ html, body {
 body.sidebar-collapsed .app-sidebar { width: 68px; padding: 16px 8px; }
 body.sidebar-collapsed .brand-text,
 body.sidebar-collapsed .nav-label,
+body.sidebar-collapsed .sidebar-section-label,
 body.sidebar-collapsed .theme-toggle-btn span,
 body.sidebar-collapsed .sync-pill { display: none; }
 body.sidebar-collapsed .sidebar-top { flex-direction: column; gap: 10px; }
@@ -334,10 +343,10 @@ body.in-practice .app-main { max-width: 1360px; padding: 14px 18px; }
   margin-top: 8px;
 }
 
-/* Stats row */
+/* Stats row — asymmetric Apple bento strip */
 .stats-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: 1.45fr repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -345,25 +354,81 @@ body.in-practice .app-main { max-width: 1360px; padding: 14px 18px; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 14px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
 }
-.stat-num { font-size: 1.45rem; font-weight: 800; color: var(--navy); }
-.stat-label { font-size: 0.82rem; color: var(--muted); }
-
-/* Bank filters */
-.section-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.pill {
-  border: 1px solid var(--border);
-  background: var(--surface);
+.stat-box.stat-primary {
+  background: var(--surface-elevated);
+  border-color: var(--accent-soft);
+}
+.stat-num {
+  font-size: 1.32rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   color: var(--text);
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-weight: 600;
-  font-size: 0.88rem;
-  cursor: pointer;
+  line-height: 1.15;
 }
-.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.domain-mastery-grid { margin-bottom: 14px; }
+.stat-box.stat-primary .stat-num {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.stat-box.stat-zero .stat-num { color: var(--muted); opacity: 0.6; }
+.stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.stat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.stat-dot.amber { background: var(--amber); }
+.stat-dot.red { background: var(--red); }
+
+/* Bank controls & compact filter bar */
+.bank-controls-card { padding: 16px 18px; }
+.bank-top-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.section-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  margin-bottom: 0;
+}
+.pill {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.pill:hover { color: var(--text); }
+.pill.active { background: var(--accent); color: #fff; }
+.domain-mastery-grid { margin-bottom: 16px; }
 .mastery-group { margin-bottom: 14px; }
 .mastery-group-title {
   font-size: 0.85rem;
@@ -456,43 +521,69 @@ body.in-practice .app-main { max-width: 1360px; padding: 14px 18px; }
 .load-more-wrap { text-align: center; margin: 12px 0 4px; }
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 10px;
   margin-bottom: 14px;
 }
-.bank-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.mode-bar {
+.filter-grid .field { font-size: 0.76rem; gap: 4px; }
+.filter-grid .field select,
+.filter-grid .field input[type="search"] {
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 0.86rem;
+}
+.filter-grid .field-search { grid-column: span 2; }
+.bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.bank-actions-primary,
+.bank-actions-secondary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+}
+.mode-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 3px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  margin-bottom: 12px;
+  border-radius: 11px;
+  margin-bottom: 0;
 }
-.mode-label { font-size: 0.84rem; font-weight: 700; color: var(--muted); }
-.mode-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.mode-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.mode-pills { display: inline-flex; flex-wrap: wrap; gap: 3px; }
 .mode-pill {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  padding: 6px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 10px;
   border-radius: 8px;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
 }
-.mode-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mode-pill:hover { color: var(--text); }
+.mode-pill.active { background: var(--accent); color: #fff; }
 .shuffle-toggle {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  color: var(--text);
   cursor: pointer;
+  padding-left: 4px;
 }
 .bb-mode-select {
   font: inherit;
@@ -1119,9 +1210,15 @@ mark.hl-pink { background: #fbcfe8; color: #831843; border-radius: 3px; padding:
   body.in-practice .mobile-tabbar { display: none !important; }
   body.in-practice .app-main { padding: 10px; padding-bottom: 10px; }
   .card { padding: 14px; }
+  .bank-controls-card { padding: 12px; }
+  .bank-top-controls { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 10px; }
+  .section-pills { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .mode-bar { width: 100%; justify-content: space-between; padding: 4px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stat-box.stat-primary { grid-column: 1 / -1; flex-direction: row; align-items: center; }
   .stat-box { padding: 10px 12px; }
-  .stat-num { font-size: 1.25rem; }
+  .stat-num { font-size: 1.2rem; }
+  .stat-box.stat-primary .stat-num { font-size: 1.5rem; }
 
   /* Prevent iOS Safari auto-zoom on inputs & make touch targets >= 44px */
   .field input[type="text"],
@@ -1135,13 +1232,18 @@ mark.hl-pink { background: #fbcfe8; color: #831843; border-radius: 3px; padding:
   }
   .btn { min-height: 44px; }
   .btn-sm { min-height: 44px; padding: 8px 12px; }
-  .pill { min-height: 38px; padding: 7px 12px; font-size: 0.85rem; }
+  .pill { min-height: 38px; padding: 6px 8px; font-size: 0.82rem; text-align: center; }
   .mastery-cards { grid-template-columns: 1fr; }
-  .filter-toggle-row { display: flex; justify-content: flex-end; }
+  .filter-toggle-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
   .filter-drawer { display: none; }
-  .filter-drawer.open { display: block; }
+  .filter-drawer.open { display: block; margin-bottom: 10px; }
+  .filter-drawer .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 0; }
+  .filter-drawer .field-search { grid-column: 1 / -1; }
   .mastery-drill-btn { min-height: 44px; padding: 6px 12px; }
   .skill-chip { min-height: 44px; padding: 6px 11px; }
+  .bank-actions { flex-direction: column; align-items: stretch; gap: 8px; }
+  .bank-actions-primary,
+  .bank-actions-secondary { width: 100%; }
   .bank-actions .btn, .import-actions .btn, .sync-actions .btn, .settings-btn-row .btn {
     flex: 1 1 100%;
   }

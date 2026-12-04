@@ -504,11 +504,26 @@ function renderBank() {
   const wrongCount = all.filter((q) => q.stats?.lastResult === 'wrong').length;
 
   $('bank-stats').innerHTML = `
-    <div class="stat-box"><div class="stat-num">${all.length}</div><div class="stat-label">Tổng câu hỏi</div></div>
-    <div class="stat-box"><div class="stat-num">${verbalCount}</div><div class="stat-label">Verbal (R&amp;W)</div></div>
-    <div class="stat-box"><div class="stat-num">${mathCount}</div><div class="stat-label">Math</div></div>
-    <div class="stat-box"><div class="stat-num">${reviewCount}</div><div class="stat-label">Cần kiểm tra</div></div>
-    <div class="stat-box"><div class="stat-num">${wrongCount}</div><div class="stat-label">Đã làm sai</div></div>
+    <div class="stat-box stat-primary${all.length === 0 ? ' stat-zero' : ''}">
+      <div class="stat-label">Tổng câu hỏi</div>
+      <div class="stat-num">${all.length}</div>
+    </div>
+    <div class="stat-box${verbalCount === 0 ? ' stat-zero' : ''}">
+      <div class="stat-label">Verbal (R&amp;W)</div>
+      <div class="stat-num">${verbalCount}</div>
+    </div>
+    <div class="stat-box${mathCount === 0 ? ' stat-zero' : ''}">
+      <div class="stat-label">Math</div>
+      <div class="stat-num">${mathCount}</div>
+    </div>
+    <div class="stat-box${reviewCount === 0 ? ' stat-zero' : ''}">
+      <div class="stat-label">${reviewCount > 0 ? '<i class="stat-dot amber"></i>' : ''}Cần kiểm tra</div>
+      <div class="stat-num">${reviewCount}</div>
+    </div>
+    <div class="stat-box${wrongCount === 0 ? ' stat-zero' : ''}">
+      <div class="stat-label">${wrongCount > 0 ? '<i class="stat-dot red"></i>' : ''}Đã làm sai</div>
+      <div class="stat-num">${wrongCount}</div>
+    </div>
   `;
 
   // Populate deck filter
