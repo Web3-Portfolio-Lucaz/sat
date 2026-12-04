@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-prep-v12';
+const CACHE_NAME = 'sat-prep-v13';
 const ASSETS = [
   './',
   './index.html',

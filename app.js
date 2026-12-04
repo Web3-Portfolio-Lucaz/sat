@@ -42,6 +42,7 @@ const STORAGE_KEY_OR_API = 'sat_prep_or_key';
 const STORAGE_KEY_OR_MODEL = 'sat_prep_or_model';
 const THEME_STORAGE_KEY = 'sat_prep_theme';
 const SPLIT_STORAGE_KEY = 'sat_prep_split';
+const SIDEBAR_STORAGE_KEY = 'sat_prep_sidebar';
 
 const state = {
   questions: [],
@@ -155,10 +156,12 @@ async function syncWithCloud(silent = false) {
 // --- Theme ---
 function applyTheme(theme, persist = false) {
   const normalized = theme === 'dark' ? 'dark' : 'light';
+  const isDark = normalized === 'dark';
   document.documentElement.dataset.theme = normalized;
+  document.documentElement.classList.toggle('dark', isDark);
   const metaTheme = $('meta-theme-color');
   if (metaTheme) {
-    metaTheme.setAttribute('content', normalized === 'dark' ? '#0b0d12' : '#f5f6fa');
+    metaTheme.setAttribute('content', isDark ? '#0c0c0e' : '#f5f5f7');
   }
   const toggleBtn = $('btn-theme-toggle');
   if (toggleBtn) {
@@ -1564,6 +1567,17 @@ async function init() {
   $('btn-theme-toggle')?.addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next, true);
+  });
+
+  // Desktop sidebar collapse toggle (persisted)
+  try {
+    if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'collapsed') {
+      document.body.classList.add('sidebar-collapsed');
+    }
+  } catch {}
+  $('btn-toggle-sidebar')?.addEventListener('click', () => {
+    const collapsed = document.body.classList.toggle('sidebar-collapsed');
+    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'collapsed' : 'expanded'); } catch {}
   });
 
   state.questions = await getAllQuestions();
