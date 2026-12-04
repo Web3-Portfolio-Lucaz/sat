@@ -43,6 +43,7 @@ const STORAGE_KEY_OR_MODEL = 'sat_prep_or_model';
 const THEME_STORAGE_KEY = 'sat_prep_theme';
 const SPLIT_STORAGE_KEY = 'sat_prep_split';
 const SIDEBAR_STORAGE_KEY = 'sat_prep_sidebar';
+const FILTERS_OPEN_STORAGE_KEY = 'sat_prep_filters_open';
 
 const state = {
   questions: [],
@@ -495,8 +496,28 @@ function renderDomainMasteryGrid() {
   `).join('');
 }
 
+function updateFilterToggleLabel() {
+  const btn = $('btn-toggle-filters');
+  if (!btn) return;
+  const f = state.filters;
+  let activeCount = 0;
+  if (f.section !== 'all') activeCount++;
+  if (f.domain !== 'all') activeCount++;
+  if (f.subskill !== 'all') activeCount++;
+  if (f.deckId !== 'all') activeCount++;
+  if (f.type !== 'all') activeCount++;
+  if (f.status !== 'all') activeCount++;
+  if (f.search && f.search.trim()) activeCount++;
+  const isOpen = $('filter-drawer')?.classList.contains('open');
+  btn.textContent = activeCount > 0
+    ? `${isOpen ? 'Ẩn bộ lọc' : 'Bộ lọc'} (${activeCount})`
+    : (isOpen ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao');
+  btn.classList.toggle('active', isOpen || activeCount > 0);
+}
+
 function renderBank() {
   renderDomainMasteryGrid();
+  updateFilterToggleLabel();
   const all = state.questions;
   const verbalCount = all.filter((q) => q.section === 'verbal').length;
   const mathCount = all.filter((q) => q.section === 'math').length;
@@ -876,10 +897,10 @@ function renderPracticeQuestion() {
 
   $('bb-review-badge').classList.toggle('hidden', q.reviewStatus !== 'needs_review');
 
-  // Split pane vs single col
-  const hasLeft = Boolean(q.passage || q.figureDataUrl);
-  $('bb-left-pane').classList.toggle('hidden', !hasLeft);
-  $('bb-body').classList.toggle('single-col', !hasLeft);
+  // Always keep 2-column split on desktop; route standalone stems into left stimulus pane
+  const hasSeparateStimulus = Boolean(q.passage || q.figureDataUrl);
+  $('bb-left-pane').classList.remove('hidden');
+  $('bb-body').classList.remove('single-col');
 
   if (q.figureDataUrl) {
     $('bb-figure-wrap').classList.remove('hidden');
@@ -887,8 +908,20 @@ function renderPracticeQuestion() {
   } else {
     $('bb-figure-wrap').classList.add('hidden');
   }
-  $('bb-passage').innerHTML = p.highlights?.[q.id] || formatPassageHtml(q.passage);
-  $('bb-stem').innerHTML = escapeHtml(q.stem);
+
+  const passageEl = $('bb-passage');
+  const stemEl = $('bb-stem');
+  passageEl.classList.toggle('bb-passage-math', q.section === 'math');
+
+  if (hasSeparateStimulus) {
+    passageEl.innerHTML = p.highlights?.[q.id] || formatPassageHtml(q.passage);
+    stemEl.innerHTML = escapeHtml(q.stem);
+    stemEl.classList.remove('bb-stem-hint');
+  } else {
+    passageEl.innerHTML = p.highlights?.[q.id] || formatPassageHtml(q.stem);
+    stemEl.textContent = q.type === 'spr' ? 'Nhập đáp án vào ô bên dưới:' : 'Chọn đáp án đúng:';
+    stemEl.classList.add('bb-stem-hint');
+  }
 
   // Choices vs SPR
   const choicesEl = $('bb-choices');
@@ -1689,10 +1722,20 @@ async function init() {
     state.bankVisibleLimit += 30;
     renderBank();
   });
+  try {
+    if (localStorage.getItem(FILTERS_OPEN_STORAGE_KEY) === 'open') {
+      $('filter-drawer')?.classList.add('open');
+      $('btn-toggle-filters')?.setAttribute('aria-expanded', 'true');
+    }
+  } catch {}
+  updateFilterToggleLabel();
+
   $('btn-toggle-filters').addEventListener('click', () => {
     const drawer = $('filter-drawer');
     const isOpen = drawer.classList.toggle('open');
     $('btn-toggle-filters').setAttribute('aria-expanded', String(isOpen));
+    try { localStorage.setItem(FILTERS_OPEN_STORAGE_KEY, isOpen ? 'open' : 'closed'); } catch {}
+    updateFilterToggleLabel();
   });
 
   $('mode-pills').addEventListener('click', (e) => {
