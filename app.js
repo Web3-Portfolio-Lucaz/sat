@@ -531,6 +531,14 @@ function renderBank() {
     dedupBtn.textContent = `Xóa câu trùng (${dupInfo.remove.length})`;
   }
 
+  const delDeckBtn = $('btn-delete-deck');
+  if (delDeckBtn) {
+    const activeDeckId = state.filters.deckId;
+    const deckCount = activeDeckId !== 'all' ? all.filter((q) => q.deckId === activeDeckId).length : 0;
+    delDeckBtn.disabled = deckCount === 0;
+    delDeckBtn.textContent = deckCount > 0 ? `Xóa bộ đề (${deckCount} câu)` : 'Xóa bộ đề đang chọn';
+  }
+
   const listEl = $('bank-list');
   const loadMoreWrap = $('bank-load-more');
   if (filtered.length === 0) {
@@ -1690,6 +1698,23 @@ async function init() {
     state.questions = await getAllQuestions();
     renderBank();
     showToast(`Đã xóa ${remove.length} câu trùng lặp!`);
+  });
+  $('btn-delete-deck').addEventListener('click', async () => {
+    const deckId = state.filters.deckId;
+    if (!deckId || deckId === 'all') return;
+    const targets = state.questions.filter((q) => q.deckId === deckId);
+    if (!targets.length) return;
+    const deckName = targets[0].deckName || deckId;
+    if (!confirm(`Xóa toàn bộ bộ đề "${deckName}" (${targets.length} câu) trên máy lẫn Supabase?`)) return;
+    for (const q of targets) {
+      await deleteQuestion(q.id);
+      deleteQuestionFromCloud(q.id).catch(() => {});
+    }
+    state.filters.deckId = 'all';
+    $('filter-deck').value = 'all';
+    state.questions = await getAllQuestions();
+    renderBank();
+    showToast(`Đã xóa bộ đề "${deckName}" (${targets.length} câu)!`);
   });
   $('btn-load-math-m1').addEventListener('click', async () => {
     await persistAndSyncQuestions(createMathModule1Questions());
